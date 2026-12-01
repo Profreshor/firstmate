@@ -1,0 +1,13 @@
+session=fm-lab-agylive-2995648-19047
+viewer attached to fm-lab-agylive-2995648-19047 (pid 2995805)
+target=fm-lab-agylive-2995648-19047:w2:p2
+=== Herdr live process info ===
+{"id":"cli:pane:process_info","result":{"process_info":{"foreground_process_group_id":2995995,"foreground_processes":[{"argv":["/home/linuxbrew/.linuxbrew/Caskroom/antigravity-cli/1.5.17,4823843970351104/antigravity"],"cmdline":"/home/linuxbrew/.linuxbrew/Caskroom/antigravity-cli/1.5.17,4823843970351104/antigravity","cwd":"/home/curtis/.no-mistakes/worktrees/aa96bb817995/01M8SA8WYR8548D4YYMAFVKZVC","name":"antigravity","pid":2995995}],"pane_id":"w2:p2","shell_pid":2995995},"type":"pane_process_info"}}
+=== Firstmate shared process classifier ===
+classify_name=agent
+classify_pid=agent
+=== Firstmate harness ancestry verdict ===
+codex
+comm agy
+=== Firstmate rendered agy pane ===
+error connecting to /tmp/tmux-1000/default (No such file or directory)

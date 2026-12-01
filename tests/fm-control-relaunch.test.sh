@@ -85,6 +85,7 @@ case "${1:-}" in
           ;;
         *'encode launch-brief'* | *'Firstmate operational input waiting: read'*)
           cat "$D/becomes" > "$D/command"
+          [ ! -f "$D/becomes-screen" ] || cp "$D/becomes-screen" "$D/screen"
           [ -z "${FM_FAKE_LAUNCH_TRANSPORT_FAIL_AFTER_START:-}" ] || exit 1
           ;;
       esac
@@ -119,7 +120,9 @@ case "${1:-}" in
     printf 'fakepane\n'; exit 0 ;;
   capture-pane)
     [ -z "${FM_FAKE_COMPOSER_READ_FAIL:-}" ] || exit 1
-    if [ -s "$D/composer" ]; then
+    if [ -f "$D/screen" ]; then
+      cat "$D/screen"
+    elif [ -s "$D/composer" ]; then
       printf '╭────╮\n│ %s  │\n╰────╯\n' "$(cat "$D/composer")"
     else
       printf '╭────╮\n│    │\n╰────╯\n'
@@ -807,6 +810,23 @@ test_harness_switch_moves_the_record_and_clears_prior_wiring() {
   [ "$(journal_field "$dir" rl4 from_harness)" = claude ] || fail "the journal should record the origin harness"
   [ "$(journal_field "$dir" rl4 to_harness)" = codex ] || fail "the journal should record the target harness"
   pass "fm-control relaunch: switching harness is one ordinary relaunch, and the old wiring goes with the old agent"
+}
+
+# Antigravity CLI 1.5.x runs as a process named `antigravity` (its `agy` command
+# is a wrapper that execs it), so a relaunch onto agy must see that process come
+# up rather than time out on a pane it reads as dead.
+test_relaunch_onto_agy_sees_the_antigravity_process() {
+  local dir out rc
+  dir=$(new_case agy-switch rl90)
+  add_ship_task "$dir" rl90 claude
+  printf 'antigravity' > "$dir/fake/becomes"
+  # The replacement renders agy's working status row, which the spawn's own
+  # launch gate requires before it reports the brief running.
+  printf 'Working (esc to cancel)\n' > "$dir/fake/becomes-screen"
+  out=$(run_control "$dir" rl90 relaunch --harness agy --note "switching runtime"); rc=$?
+  expect_code 0 "$rc" "a relaunch onto agy should confirm the antigravity process"$'\n'"$out"
+  assert_contains "$out" "relaunched rl90 harness=agy from=claude" "the outcome should name the agy transition"
+  pass "fm-control relaunch: a relaunch onto agy confirms its antigravity process as the live agent"
 }
 
 test_refused_relaunch_onto_polytoken_keeps_the_project_hook_layer() {
@@ -3311,6 +3331,7 @@ test_relaunch_appends_the_progress_note_to_the_instructions
 test_relaunch_note_inbox_listing_is_safe_on_empty_inbox
 test_relaunch_requires_a_note_for_a_ship_task
 test_harness_switch_moves_the_record_and_clears_prior_wiring
+test_relaunch_onto_agy_sees_the_antigravity_process
 test_refused_relaunch_onto_polytoken_keeps_the_project_hook_layer
 test_refused_polytoken_profile_leaves_the_running_agent
 test_relaunch_from_a_raw_polytoken_launch_keeps_the_project_layers

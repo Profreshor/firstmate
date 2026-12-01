@@ -90,7 +90,19 @@ SH
   out=$(PATH="$fakebin:$PATH" "$HARNESS")
   [ "$out" = agy ] \
     || fail "a natively-named agy command must be detected by ancestry, got '$out'"
-  pass "fm-harness.sh: ancestry detects a natively-named agy command"
+  # From agy 1.5 the agy command is a wrapper that execs a binary named antigravity.
+  cat > "$fakebin/ps" <<'SH'
+#!/usr/bin/env bash
+case "$*" in
+  *"comm="*) printf '%s\n' 'antigravity'; exit 0 ;;
+  *"args="*) printf '%s\n' '/opt/antigravity-cli/1.5.17/antigravity --prompt-interactive hello'; exit 0 ;;
+esac
+exit 1
+SH
+  out=$(PATH="$fakebin:$PATH" "$HARNESS")
+  [ "$out" = agy ] \
+    || fail "the agy 1.5 antigravity binary must be detected by ancestry as agy, got '$out'"
+  pass "fm-harness.sh: ancestry detects a natively-named agy command and its antigravity binary"
 }
 
 test_agy_ancestry_rejects_unrelated_mentions() {
@@ -208,11 +220,13 @@ test_agy_tmux_names_the_native_binary_an_agent() {
   fm_backend_source tmux || fail "fm_backend_source tmux failed"
   got=$(fm_agent_process_classify_name agy)
   [ "$got" = agent ] || fail "tmux liveness must read the agy binary as an agent, got '$got'"
+  got=$(fm_agent_process_classify_name antigravity)
+  [ "$got" = agent ] || fail "tmux liveness must read the agy 1.5 antigravity binary as an agent, got '$got'"
   got=$(fm_agent_process_classify_name magyk)
   [ "$got" = other ] || fail "tmux liveness must not read magyk as an agent, got '$got'"
   got=$(fm_agent_process_classify_name bash)
   [ "$got" = shell ] || fail "tmux liveness must still read bash as a shell, got '$got'"
-  pass "bin/fm-agent-process-lib.sh: agy is an agent, fragments are not"
+  pass "bin/fm-agent-process-lib.sh: agy and its antigravity binary are agents, fragments are not"
 }
 
 # Canned `pane process-info` bodies for the herdr fixtures. The shared

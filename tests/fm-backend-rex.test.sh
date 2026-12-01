@@ -439,6 +439,38 @@ SH
   pass "fm_backend_agent_state rex: a harness below a shell foreground is alive and its records are trusted; a bare shell stays dead"
 }
 
+# Antigravity CLI 1.5.x installs `agy` as a wrapper that execs a binary named
+# `antigravity`, and a Rex launch runs it below a `/bin/sh -c` foreground. The
+# doorbell must reach that live pane rather than skip it as an exited agent,
+# while a shell with only a non-harness process below it is still skipped.
+test_ring_reaches_agy_below_a_shell_foreground() {
+  local dir out sid bid t rc ring
+  dir=$(new_case ring-below-shell)
+  out=$(rex_env "$dir" 'fm_backend_rex_create_task fm-alpha /tmp')
+  read -r sid _ bid <<<"$out"
+  t="${sid#session:}:${bid#block:}"
+  # shellcheck disable=SC2016 # the snippet expands inside the adapter's shell
+  ring='. "$FM_ROOT/bin/fm-task-inbox-lib.sh"; rec=$(fm_task_inbox_write "$STATE" alpha "please continue") || exit 9; fm_task_inbox_ring rex "$TARGET" "$rec" fm-alpha'
+
+  start_shell_tree "$dir" antigravity || return 0
+  write_process "$dir" "$bid" "$(shell_foreground_payload "$TREE_ROOT")"
+  rc=0
+  rex_env "$dir" "FM_ROOT=$ROOT" "TARGET=$t" "$ring" || rc=$?
+  stop_shell_tree "$dir"
+  assert_equals 0 "$rc" "the ring must type into a live antigravity process below a shell foreground"
+  assert_grep 'Firstmate instruction waiting' "$dir/fake/sent" "the live agy pane must receive the doorbell"
+
+  : >"$dir/fake/sent"
+  start_shell_tree "$dir" worker || return 0
+  write_process "$dir" "$bid" "$(shell_foreground_payload "$TREE_ROOT")"
+  rc=0
+  rex_env "$dir" "FM_ROOT=$ROOT" "TARGET=$t" "$ring" || rc=$?
+  stop_shell_tree "$dir"
+  assert_equals 3 "$rc" "a shell foreground with only a non-harness process below it is still skipped as dead"
+  [ ! -s "$dir/fake/sent" ] || fail "a dead pane was typed into:"$'\n'"$(cat "$dir/fake/sent")"
+  pass "fm_task_inbox_ring rex: an antigravity process below a shell foreground is rung; a bare shell is not"
+}
+
 test_native_busy_trusts_live_owner_only() {
   local dir out sid bid t
   dir=$(new_case busy)
@@ -1040,6 +1072,7 @@ test_capture_and_derived_viewport
 test_composer_reads_the_cursor_row
 test_agent_state_from_process_view
 test_agent_state_sees_a_harness_below_a_shell_foreground
+test_ring_reaches_agy_below_a_shell_foreground
 test_native_busy_trusts_live_owner_only
 test_current_path_follows_foreground
 test_send_literal_and_keys

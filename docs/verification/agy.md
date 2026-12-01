@@ -28,6 +28,20 @@ A live TUI's `/proc/<pid>/environ` carries no `AGY_*` or `ANTIGRAVITY_*` variabl
 It does carry `AGENT=1` and `CLAUDECODE=1`, both inherited from the launching environment, so neither is an agy identity and neither is promoted to a marker.
 Herdr's `pane process-info` for the same pane reports the foreground process as `name=agy` with `argv=["agy", ...]`, and `ps -o comm=` reports `agy`.
 `bin/fm-harness.sh` therefore matches the anchored process name `agy` alone, and the spawn clears `CLAUDECODE`, `PI_CODING_AGENT`, `GROK_AGENT`, and `FM_PI_HARNESS` at the launch boundary.
+
+From agy 1.5 the process name changed, verified on 2026-12-01 against `agy 1.5.17` from the Homebrew `antigravity-cli` cask on Linux x64:
+
+```
+$ file -L "$(command -v agy)"
+/home/linuxbrew/.linuxbrew/bin/agy: Bourne-Again shell script, ASCII text executable
+$ cat /proc/<agent-pid>/comm
+antigravity
+```
+
+The `agy` command is a wrapper that execs `<cask>/antigravity`, so the live process is `comm=antigravity` with its install path as `argv[0]`.
+On Rex, that process can run below the `/bin/sh -c` launch-line foreground, so it must be recognized as alive for a doorbell and relaunch readiness check to reach the worker.
+`bin/fm-agent-process-lib.sh` and `bin/fm-harness.sh` now accept the exact name `antigravity` as agy alongside `agy`.
+`tests/fm-harness-liveness-drift-live-e2e.test.sh` reported `agy 1.5.17: title='antigravity' foreground=[antigravity ]`, liveness `alive`, and ancestry `comm agy`; it is the command that refreshes this fact.
 `tests/fm-agy-harness.test.sh` pins the anchored match, the rejection of unrelated names containing the fragment, and that an inherited `CLAUDECODE` never outranks a real `agy` ancestor once the spawn clears it.
 
 ## Launch: positional prompt-interactive with auto-submit
@@ -155,8 +169,9 @@ $ herdr agent get w2:p1 --session fm-lab-firstmate-agy-ad-1599574-8823
 ```
 
 Herdr tracks agy natively (`antigravity-cli` integration, detected as `agent=agy`), so `fm_backend_herdr_pane_agent_state` returns `live` for every registered agy status and no exit-detection hardening was needed.
-The tmux adapter classifies the anchored process name `agy` as `agent` through the shared name vocabulary in `bin/fm-agent-process-lib.sh`, the muse/omp precedent for short bare-word names.
-agy is included in the session-lock name vocabulary in `bin/fm-session-lock-lib.sh` (`FM_HARNESS_RE` and `FM_HARNESS_NAMES`), recognizing an agy ancestor process as a verified session-lock holder.
+The tmux adapter classifies the anchored process names `agy` and `antigravity` as `agent` through the shared name vocabulary in `bin/fm-agent-process-lib.sh`, the muse/omp precedent for short bare-word names.
+The session-lock name vocabulary in `bin/fm-session-lock-lib.sh` (`FM_HARNESS_RE` and `FM_HARNESS_NAMES`) recognizes the legacy `agy` process only.
+The agy 1.5 `antigravity` process is not yet a session-lock holder.
 
 ## Composer: unknown by design
 
@@ -183,7 +198,7 @@ Session-open digest injection is implemented by `bin/fm-sessionstart-agy.sh` on 
 PreToolUse seatbelts enforce execution safety through `bin/fm-arm-pretool-check.sh --agy`, `bin/fm-cd-pretool-check.sh --agy`, and `bin/fm-subagent-pretool-check.sh --agy`.
 In primary and secondmate homes, watcher commands are classified by the shared arm-command policy, `cd` commands are denied in favor of absolute paths or `cwd`, and subagent invocations (`invoke_subagent`, `define_subagent`) are denied while inspection tools (`manage_subagents`, `manage_task`) remain permitted.
 Supervision continuity uses synchronous Stop-hook parking via `bin/fm-turnend-guard-agy.sh`, running `bin/fm-watch-arm.sh` (or the supervision host) which waits under the 28800s hook timeout until woken by an incoming event (bounded only when the optional `FM_AGY_PARK_TIMEOUT` is set) and falls back to bounded repair nagging via `bin/fm-turnend-guard.sh --agy`.
-Session lock verification recognizes `agy` process ancestry via `bin/fm-session-lock-lib.sh`.
+Session lock verification recognizes legacy `agy` process ancestry via `bin/fm-session-lock-lib.sh`.
 
 ## What is still unproven
 
@@ -198,4 +213,5 @@ Run the portable suite and the live guard after any agy upgrade, because the pro
 ```
 bin/fm-test-run.sh tests/fm-agy-harness.test.sh
 FM_AGY_SIGNALS_LIVE=1 bin/fm-test-run.sh tests/fm-agy-signals-live-e2e.test.sh
+bin/fm-test-run.sh tests/fm-harness-liveness-drift-live-e2e.test.sh
 ```

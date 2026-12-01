@@ -30,9 +30,11 @@ _FM_SESSION_LOCK_LIB_DIR=${BASH_SOURCE[0]%/*}
 unset _FM_SESSION_LOCK_LIB_DIR
 
 # Known harness command names; extend when a new adapter is verified. omp and
-# agy are anchored exactly like pi: their process names are the bare words `omp`
-# (verified, omp 18.1.11) and `agy`, and a substring match would claim ompd or
-# comp. omp's own daemon workers share that name and are excluded by
+# agy 1.2 are anchored exactly like pi: their process names are the bare words
+# `omp` (verified, omp 18.1.11) and `agy`, and a substring match would claim
+# ompd or comp. agy 1.5 instead execs `antigravity`; that name is recognized
+# for task liveness but is not yet included in this session-lock vocabulary.
+# omp's own daemon workers share that name and are excluded by
 # fm_omp_daemon_worker below.
 FM_HARNESS_RE='claude|codex|opencode|grok|kimi|^pi$|^pi-signed$|^omp$|^agy$'
 

@@ -111,7 +111,9 @@ SKIPPED=
 # cursor matters for the same reason muse does, from the other direction: it
 # runs as a bundled node script, so its pane title is a bare `node` that no name
 # pattern can own, and identity has to come from its install path or argv[0].
-for harness in claude codex opencode pi pi-signed grok kimi cursor muse; do
+# agy belongs for the muse reason too: from 1.5 its `agy` command is a wrapper
+# that execs a differently named `antigravity` binary.
+for harness in claude codex opencode pi pi-signed grok kimi cursor muse agy; do
   if ! bin_path=$(resolve_harness_binary "$harness"); then
     SKIPPED="$SKIPPED $harness"
     note "skip: $harness is not installed on this machine, so its classification is unverified here"

@@ -1,0 +1,24 @@
+# claude 2.1.333 (Claude Code): title='claude' foreground=[claude ]
+ok - harness liveness: claude 2.1.333 (Claude Code) classifies alive
+# claude 2.1.333 (Claude Code): ancestry verdicts=[comm claude]
+ok - harness detection: claude 2.1.333 (Claude Code) is identified by the ancestry walk at comm strength
+# codex codex-cli 0.170.0: title='codex' foreground=[codex ]
+ok - harness liveness: codex codex-cli 0.170.0 classifies alive
+# codex codex-cli 0.170.0: ancestry verdicts=[comm codex]
+ok - harness detection: codex codex-cli 0.170.0 is identified by the ancestry walk at comm strength
+# skip: opencode is not installed on this machine, so its classification is unverified here
+# pi 1.6.0: title='pi' foreground=[pi ]
+ok - harness liveness: pi 1.6.0 classifies alive
+# pi 1.6.0: ancestry verdicts=[comm pi]
+ok - harness detection: pi 1.6.0 is identified by the ancestry walk at comm strength
+# skip: pi-signed is not installed on this machine, so its classification is unverified here
+# skip: grok is not installed on this machine, so its classification is unverified here
+# skip: kimi is not installed on this machine, so its classification is unverified here
+# skip: cursor is not installed on this machine, so its classification is unverified here
+# skip: muse is not installed on this machine, so its classification is unverified here
+# agy 1.5.17: title='antigravity' foreground=[antigravity ]
+ok - harness liveness: agy 1.5.17 classifies alive
+# agy 1.5.17: ancestry verdicts=[comm agy]
+ok - harness detection: agy 1.5.17 is identified by the ancestry walk at comm strength
+# unverified on this machine (not installed): opencode pi-signed grok kimi cursor muse
+# checked 4 installed harness(es)

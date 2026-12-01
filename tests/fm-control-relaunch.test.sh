@@ -819,6 +819,11 @@ test_relaunch_onto_agy_sees_the_antigravity_process() {
   local dir out rc
   dir=$(new_case agy-switch rl90)
   add_ship_task "$dir" rl90 claude
+  # The spawn preflight resolves the requested harness before the tmux fixture
+  # models its replacement process, so provide the agy launcher it would find
+  # in a real installation.
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/fakebin/agy"
+  chmod +x "$dir/fakebin/agy"
   printf 'antigravity' > "$dir/fake/becomes"
   # The replacement renders agy's working status row, which the spawn's own
   # launch gate requires before it reports the brief running.

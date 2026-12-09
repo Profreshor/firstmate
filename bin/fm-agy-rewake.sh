@@ -247,6 +247,7 @@ record_delivery_failure() {  # <last-rc> <attempts>
   # Leave existing wake-queue rows untouched and append a durable check wake so
   # bin/fm-wake-drain.sh (and session restart) always surface the delivery loss.
   fm_wake_append check agy-rewake-delivery "$notice" >/dev/null 2>&1 || true
+  rm -f "$CHANNEL" "$STATE/.agy-rewake-asked" 2>/dev/null || true
   tmp=$(umask 077; mktemp "$STATE/.agy-rewake-delivery-failed.XXXXXX" 2>/dev/null) || tmp=
   if [ -n "$tmp" ]; then
     if printf '%s\n' "$notice" >"$tmp" 2>/dev/null; then
@@ -255,7 +256,6 @@ record_delivery_failure() {  # <last-rc> <attempts>
       rm -f "$tmp" 2>/dev/null || true
     fi
   fi
-  rm -f "$CHANNEL" "$STATE/.agy-rewake-asked" 2>/dev/null || true
 }
 
 deliver() {  # <text>

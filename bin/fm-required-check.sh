@@ -71,7 +71,7 @@ case "$ID" in ''|.|..|*[!A-Za-z0-9._-]*) fail "task id must be a non-empty slug:
 BRIEF="$DATA/$ID/brief.md"
 EVIDENCE="$DATA/$ID/required-checks.tsv"
 [ -f "$BRIEF" ] || fail "task $ID has no brief at $BRIEF"
-CHECKS=$(fm_dod_required_checks "$BRIEF") || exit 1
+CHECKS=$(fm_dod_required_checks "$BRIEF" "$ACTION") || exit 1
 WT=$(fm_dod_meta_value "$STATE/$ID.meta" worktree)
 if [ "$ACTION" != status ]; then
   COMMAND=$(command_for "$KEY")
@@ -116,7 +116,9 @@ case "$ACTION" in
     UNMET=0
     while IFS=$'\t' read -r KEY COMMAND; do
       [ -n "$KEY" ] || continue
-      if REASON=$(fm_dod_required_check_met "$EVIDENCE" "$KEY" "$COMMAND" "$COMMIT"); then
+      if [ -z "$COMMAND" ]; then
+        printf '%s: recommendation\n' "$KEY"
+      elif REASON=$(fm_dod_required_check_met "$EVIDENCE" "$KEY" "$COMMAND" "$COMMIT"); then
         printf '%s: met\n' "$KEY"
       else
         printf '%s: unmet - %s\n' "$KEY" "$REASON"

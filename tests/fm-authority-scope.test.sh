@@ -451,16 +451,57 @@ EOF
   pass "only active delivery checks survive promotion"
 }
 
+test_recommendations_are_optional() {
+  make_ship optional 'Offer an Other field.' 'Required check: feedback: false [basis: agent:prefer mandatory feedback]
+Required check: email: false [basis: observation]'
+  commit_file form.html '<input name="other">'
+  accepted "recommendations do not require evidence" run_required status optional
+  assert_contains "$OUT" "feedback: recommendation" "agent check was not classified"
+  assert_contains "$OUT" "email: recommendation" "observation was not classified"
+  accepted "optional feedback" done_gate optional
+  sed -i.bak '/^## Firstmate spec/a\
+Required check: feedback: test -f form.html [basis: repository:form contract]
+' "$HOME_DIR/data/optional/brief.md"
+  refused "real check still binds" run_required status optional
+  accepted "run only the binding check" run_required run optional feedback
+  accepted "recommendation does not collide with binding key" done_gate optional
+  pass "agent and observation checks remain optional"
+}
+
+test_gerrit_reregistration() {
+  local url=https://gerrit.example/c/group/apps/console/+/4201 other
+  make_ship patch 'Publish Closed.' 'Required check: status: grep -qx Closed status.txt'
+  commit_file status.txt Closed
+  accepted "check first patch" run_required run patch status
+  commit_file status.txt Cancelled
+  other=$(git -C "$WT" rev-parse HEAD)
+  git -C "$WT" reset -q --hard HEAD~1
+  cat > "$HOME_DIR/fakebin/gerrit-axi" <<'SH'
+#!/bin/sh
+printf '{"ok":true,"changes":[{"change":4201,"revision":"%s"}]}\n' "$REVISION"
+SH
+  chmod +x "$HOME_DIR/fakebin/gerrit-axi"
+  accepted "register verified patch" env PATH="$HOME_DIR/fakebin:$PATH" FM_HOME="$HOME_DIR" \
+    REVISION="$(git -C "$WT" rev-parse HEAD)" "$PR_CHECK" patch "$url"
+  refused "same URL, different patch" env PATH="$HOME_DIR/fakebin:$PATH" FM_HOME="$HOME_DIR" \
+    REVISION="$other" "$PR_CHECK" patch "$url"
+  assert_contains "$OUT" "not the published content" "wrong Gerrit refusal: $OUT"
+  pass "Gerrit registration verifies the latest patch set"
+}
+
 test_blocking_citation() {
-  make_ship email-rule 'Do not require approval for every email. Ask before sending this draft.' 'Write the draft.'
+  local instruction='Do not e.g. require approval for every email. Ask before sending this draft.'
+  make_ship email-rule "$instruction" 'Write the draft.'
   accepted "add mail task" tasks_in "$HOME_DIR" add email-rule Draft --repo sample
   refused "direct captain hold" env FM_HOME="$HOME_DIR" "$ROOT/bin/fm-tasks-axi.sh" hold email-rule --kind=captain --reason Send
   assert_contains "$OUT" "fm-captain-hold.sh hold" "missing canonical command"
   refused "negation stripped" run_captain "$HOME_DIR" hold email-rule --title Draft --reason Send \
     --basis "captain:require approval for every email."
-  assert_contains "$OUT" "complete sentence" "missing citation remedy"
-  accepted "complete instruction" run_captain "$HOME_DIR" hold email-rule --title Draft --reason Send \
+  assert_contains "$OUT" "complete instruction" "missing citation remedy"
+  refused "one sentence of a longer entry" run_captain "$HOME_DIR" hold email-rule --reason Send \
     --basis "captain:Ask before sending this draft."
+  accepted "complete instruction" run_captain "$HOME_DIR" hold email-rule --title Draft --reason Send \
+    --basis "captain:$instruction"
   pass "blocking quotes retain the whole instruction"
 }
 
@@ -542,6 +583,8 @@ test_routine_work_needs_no_basis_and_creates_no_hold
 test_existing_boundaries_still_hold
 test_a_later_captain_decision_supersedes_an_earlier_one
 test_malformed_and_promoted_required_checks
+test_recommendations_are_optional
+test_gerrit_reregistration
 test_blocking_citation
 test_local_evidence
 test_dirty_rerun

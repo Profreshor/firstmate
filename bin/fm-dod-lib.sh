@@ -194,7 +194,7 @@ When something does stop you, name its real source in the status line.
 None of this loosens a security, destructive-action, credential, merge, or ask-user rule in this brief.
 EOF
   printf "A \`[basis: ...]\` marker on a spec line names what makes that line binding (\`%s/bin/fm-captain-hold.sh --help\` owns the classes); an unmarked line is firstmate's own build choice.\n" "$root"
-  printf "A line in the active Firstmate spec starting \`Required check: <key>:\` names a command whose execution is part of done: once the commit you deliver is checked out here, including any pipeline fix (\`no-mistakes axi sync\` brings those in), run \`%s/bin/fm-required-check.sh run %s <key>\`, because the done report is refused without a passing run at the delivered commit; never report a check you did not run.\n" "$root" "$task_id"
+  printf "Agent and observation bases mark recommendations, even on check lines. Otherwise a line in the active Firstmate spec starting \`Required check: <key>:\` names a command whose execution is part of done: once the commit you deliver is checked out here, including any pipeline fix (\`no-mistakes axi sync\` brings those in), run \`%s/bin/fm-required-check.sh run %s <key>\`, because the done report is refused without a passing run at the delivered commit; never report a check you did not run.\n" "$root" "$task_id"
 }
 
 # Return 0 when <mode> is one of the two publishing modes, whose Definition of
@@ -1201,6 +1201,13 @@ fm_dod_required_checks() {
       if (!match(line, /^Required check: [A-Za-z0-9._-]+: /)) { bad = line; next }
       key = substr(line, 17, RLENGTH - 18)
       command = substr(line, RLENGTH + 1)
+      if (command ~ /(^|[[:space:]]+)\[basis: (agent|observation)(:[^]]*)?\][[:space:]]*$/) {
+        if (format == "brief") {
+          sub(/^Required check:/, "Recommendation:", line)
+          rows[++count] = line
+        } else if (format == "status") rows[++count] = key
+        next
+      }
       sub(/(^|[[:space:]]+)\[basis: [^]]*\][[:space:]]*$/, "", command)
       if (command !~ /[^[:space:]]/ || (key in seen)) { bad = line; next }
       seen[key] = 1

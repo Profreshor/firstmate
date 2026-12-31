@@ -1298,11 +1298,8 @@ check_basis() {  # <basis> <captain-intent-text>; a basis that does not hold is 
       case "$ref" in
         *[!A-Za-z0-9._-]*)
           if [ "${3:-}" = hold ]; then
-            REF="$ref" perl -ne '
-              chomp;
-              for (split /(?<=[.!?])\s+/) { exit 0 if $_ eq $ENV{REF} }
-              exit 1
-            ' <<<"$(basis_text "$2")" || fail "use --basis captain:<decision-id> or --basis 'captain:<complete sentence from the brief intent>'"
+            [ "$(basis_text "$2")" = "$ref" ] \
+              || fail "use --basis captain:<decision-id> or --basis 'captain:<complete instruction from the brief intent>'"
           elif [[ "$(basis_text "$2")" != *"$ref"* ]]; then
             fail "basis captain:$ref quotes words that are not in the brief's ## Captain's intent"
           fi ;;

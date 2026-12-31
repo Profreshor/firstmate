@@ -1782,7 +1782,7 @@ SH
           out=$(run_captain "$home" complete origin-b "$id") \
             || fail "the unrecorded successful hold was not durable"
           assert_contains "$out" "no recorded origin on: $id" "the unrecorded hold was claimed to have an origin"
-          run_captain "$home" verify origin-b >/dev/null || fail "the unrecorded hold could --basis owned:product not verify"
+          run_captain "$home" verify origin-b >/dev/null || fail "the unrecorded hold could not verify"
           continue
         fi
         if [ "$phase" = new ] && run_captain "$home" complete origin-a "$id" \
@@ -1820,7 +1820,7 @@ SH
         "retrying the origin write duplicated the parent decision"
       run_captain "$home" complete origin-b "$id" >/dev/null \
         || fail "a successful hold could not complete B"
-      run_captain "$home" verify origin-b >/dev/null || fail "a successful hold could --basis owned:product not verify B"
+      run_captain "$home" verify origin-b >/dev/null || fail "a successful hold could not verify B"
       if run_captain "$home" complete origin-a "$id" >/dev/null 2> "$home/old-origin.err"; then
         fail "a successful reassociation still certified A"
       fi

@@ -125,7 +125,8 @@ seed_oct31() {  # <home>
 seed_quiet() {  # <home>
   add_inflight "$1" waiting %93 "paused [at=$OLD]: upstream CI queued for runners"
   add_inflight "$1" held %94 "needs-decision [at=$OLD]: which route"
-  axi "$1" hold held --kind captain --reason "route choice is the captain's"
+  FM_HOME="$1" FM_DATA_OVERRIDE="$1/data" "$ROOT/bin/fm-captain-hold.sh" hold held --basis owned:product \
+    --reason "route choice is the captain's" >/dev/null || fail "could not hold held"
   axi "$1" add gate "Gate the blocked row" --repo demo
   axi "$1" hold gate --kind external --reason "upstream release"
   add_inflight "$1" blocked %95 "blocked [at=$OLD]: needs the gate first"

@@ -429,8 +429,8 @@ SH
   refused "interrupted re-hold" run_captain "$home" approved notice --content-file "$home/first.txt"
   assert_contains "$OUT" "newer hold never completed" "wrong interrupted hold refusal"
 
-  refused "replay over newer stamp" answer_task "$home" notice "Send it." --release --approves "$home/first.txt"
-  refused "replay must preserve stamp" run_captain "$home" approved notice --content-file "$home/first.txt"
+  accepted "replay recorded release after interrupted re-hold" answer_task "$home" notice "Send it." --release --approves "$home/first.txt"
+  accepted "replay restores the first approval" run_captain "$home" approved notice --content-file "$home/first.txt"
   run_captain "$home" hold notice --basis owned:voice --reason "Changed the signature. Send it?" >/dev/null
   refused "earlier approval while the question is open again" run_captain "$home" approved notice --content-file "$home/first.txt"
   answer_task "$home" notice "Send it." --release --approves "$home/second.txt" >/dev/null || fail "could not record the second approval"
@@ -599,6 +599,7 @@ test_dirty_rerun() {
 
 test_forge_evidence() {
   local case_dir url head updated provider
+  # shellcheck source=tests/fm-pr-merge.test.sh
   . "$(dirname "${BASH_SOURCE[0]}")/fm-pr-merge.test.sh"
   url=https://github.com/example/repo/pull/6178
   case_dir=$(make_case ordinary)

@@ -721,7 +721,7 @@ verify_hold_durable() {  # <task-id>
     return 0
   fi
   if body_has_resolution_record "$body"; then
-    [ "$state" = done ] || require_complete_hold "$id" "$body"
+    [ "$state" = "done" ] || require_complete_hold "$id" "$body"
     return 0
   fi
   fail "captain-held task $id is neither held for the captain nor closed with a recorded captain answer"
@@ -1022,12 +1022,8 @@ write_hold_origin() {
   stamp=$(printf '%s\n' "$body" | sed -n 1p)
   [ -n "$(body_hold_set_timestamp "$body")" ] \
     || fail "task $id lost its hold-set stamp before its origin was recorded"
-  rest=$(printf '%s\n' "$body" | awk '
-    NR == 1 { next }
-    !payload && /^Captain hold origin: / { next }
-    NF && !/^Captain hold (basis|origin): / { payload = 1 }
-    NF || started { started = 1; print }
-  ')
+  rest=$(printf '%s\n' "$body" | sed 1d | awk '!/^Captain hold origin: /' \
+    | awk 'NF || started { started = 1; print }')
   new_body=$(printf '%s\nCaptain hold origin: %s' "$stamp" "$origin")
   if [ -n "$rest" ]; then
     new_body=$(printf '%s\n\n%s' "$new_body" "$rest")
@@ -1346,7 +1342,7 @@ check_hold_basis() {  # <task-id> <basis> <origin>
 }
 
 command_basis() {
-  local brief intent basis spec DECISION_RECORD= digest=
+  local brief intent basis spec DECISION_RECORD='' digest=''
   case "${1:-}" in
     --fingerprint)
       [ "$#" -eq 3 ] || { usage >&2; exit 2; }
@@ -1629,11 +1625,14 @@ remove_interrupted_answer_stamp() {  # <task-id>
   existing=$(body_hold_set_timestamp "$body")
   [ -n "$existing" ] || return 0
   body=${body#"Captain hold set: $existing"}
+  if [[ "$body" = $'\nCaptain hold basis: '* ]]; then
+    body=${body#$'\n'}
+    body=${body#*$'\n'}
+  fi
   case "$body" in
     $'\n\n'*) body=${body#$'\n\n'} ;;
     $'\n'*) body=${body#$'\n'} ;;
   esac
-  [[ "$body" = "Resolution recorded by fm-"* ]] || fail "task $id has a newer hold without a recorded answer"
   tmp=$(umask 077; mktemp "${TMPDIR:-/tmp}/fm-captain-hold-normalize.XXXXXX") \
     || fail "cannot stage the closed body for $id"
   if ! printf '%s\n' "$body" > "$tmp" \
@@ -1677,7 +1676,7 @@ command_answer() {
   body=$(show_field "$show" body)
   if [ "$release" = 1 ]; then outcome=released; else outcome=answered; fi
   if [ "$approves_set" = 1 ] && [[ "$DECISION_TEXT" = "Captain answered this call through "* ]] \
-    && { [ "$state" = done ] || [ "$hold_kind" != captain ]; } \
+    && { [ "$state" = "done" ] || [ "$hold_kind" != captain ]; } \
     && [ "$(recorded_decision_digest "$body" || true)" = "$answer_digest" ]; then
     require_complete_hold "$id" "$body"
     local original bound decoded

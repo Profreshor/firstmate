@@ -1009,14 +1009,20 @@ fm_dod_recorded_pr_on_forge() {  # <state> <id> <meta> <mode> <url>
   local state=$1 id=$2 meta=$3 mode=$4 url=$5 head
   [ -n "$meta" ] && [ -f "$meta" ] || return 1
   [ "$(fm_dod_meta_value "$meta" pr)" = "$url" ] || return 1
+  fm_pr_url_parse "$url" || return 1
+  if [ "$FM_PR_PROVIDER" = gerrit ]; then
+    local brief="${FM_DATA_OVERRIDE:-${FM_HOME:-$(dirname "$state")}/data}/$id/brief.md" checks
+    [ -f "$brief" ] || return 0
+    checks=$(fm_dod_required_checks "$brief") || return 1
+    [ -z "$checks" ]
+    return
+  fi
   if fm_dod_forge_head_is_named_head "$mode" && head=$(fm_dod_meta_value "$meta" pr_head) && [ -n "$head" ]; then
     printf '%s\n' "$head"
     return 0
   fi
-  ( fm_pr_url_parse "$url" \
-    && { [ "$FM_PR_PROVIDER" = gerrit ] \
-      || fm_pr_poll_merge_already_notified "$state" "$id" \
-        "$FM_PR_PROVIDER" "$FM_PR_HOST" "$FM_PR_PATH" "$FM_PR_NUMBER"; } )
+  fm_pr_poll_merge_already_notified "$state" "$id" \
+    "$FM_PR_PROVIDER" "$FM_PR_HOST" "$FM_PR_PATH" "$FM_PR_NUMBER"
 }
 
 # 0 when <url> names a Gerrit change whose current patch set carries the tree of

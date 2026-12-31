@@ -383,6 +383,19 @@ test_existing_boundaries_still_hold() {
   pass "a destructive call stays held, and unattended work cannot free it"
 }
 
+test_keyed_approval() {
+  local home words
+  home=$(make_home keyed-approval)
+  printf 'Approved body\n' > "$home/draft"
+  accepted "hold draft" run_captain "$home" hold draft-call --basis owned:voice --title Draft --reason "Send it?" --repo sample
+  printf 'draft-call\tSend it.\n' | run_captain "$home" answers --source board >/dev/null || fail "board intake failed"
+  words=$'Captain answered this call through board.\nTask: draft-call\nAnswer: Send it.'
+  refused "changed answer" answer_task "$home" draft-call "$words changed" --approves "$home/draft"
+  accepted "bind recorded answer" answer_task "$home" draft-call "$words" --approves "$home/draft"
+  accepted "verify board approval" run_captain "$home" approved draft-call --content-file "$home/draft"
+  pass "a keyed approval can bind content without another answer"
+}
+
 # A later explicit decision supersedes an earlier preference and approval.
 test_a_later_captain_decision_supersedes_an_earlier_one() {
   local home
@@ -394,6 +407,21 @@ test_a_later_captain_decision_supersedes_an_earlier_one() {
   run_captain "$home" hold notice --basis owned:voice --title "Send the notice" --reason "Send it?" --repo sample >/dev/null
   answer_task "$home" notice "Send it." --release --approves "$home/first.txt" >/dev/null || fail "could not record the first approval"
   accepted "first approval" run_captain "$home" approved notice --content-file "$home/first.txt"
+
+  cat > "$home/fakebin/tasks-axi" <<'SH'
+#!/bin/sh
+if [ "$1" = hold ] && [ "$2" = notice ]; then
+  cp "$FM_HOME/data/backlog.md" "$FM_HOME/interrupted.md"
+  exit 1
+fi
+exec "$REAL_TASKS_AXI" "$@"
+SH
+  chmod +x "$home/fakebin/tasks-axi"
+  refused "interrupt re-hold" run_captain "$home" hold notice --basis owned:voice --reason Reconsider
+  rm "$home/fakebin/tasks-axi"
+  cp "$home/interrupted.md" "$home/data/backlog.md" || fail "missing interrupted hold"
+  refused "interrupted re-hold" run_captain "$home" approved notice --content-file "$home/first.txt"
+  assert_contains "$OUT" "newer hold never completed" "wrong interrupted hold refusal"
 
   run_captain "$home" hold notice --basis owned:voice --reason "Changed the signature. Send it?" >/dev/null
   refused "earlier approval while the question is open again" run_captain "$home" approved notice --content-file "$home/first.txt"
@@ -438,6 +466,14 @@ EOF
   assert_contains "$OUT" "not one" "duplicate declaration"
   sed -i.bak '/^Required check: delivery: false/d' "$brief"
   printf 'window=fm-promotion\nkind=scout\nworktree=%s\n' "$WT" > "$HOME_DIR/state/promotion.meta"
+  sed -i.bak 's/repository:delivery contract/standing:Run the contract./' "$brief"
+  echo '- Run the contract.' > "$HOME_DIR/data/captain.md"
+  accepted "standing check" run_captain "$HOME_DIR" basis --brief "$brief"
+  : > "$HOME_DIR/data/captain.md"
+  refused "withdrawn check" env FM_HOME="$HOME_DIR" "$ROOT/bin/fm-promote.sh" promotion --mode direct-PR --yolo off
+  assert_contains "$OUT" "standing:Run the contract." "wrong promotion refusal: $OUT"
+  assert_absent "$HOME_DIR/data/promotion/ship-instructions.md" "published stale instructions"
+  sed -i.bak 's/standing:Run the contract\./repository:delivery contract/' "$brief"
   accepted "promote" env FM_HOME="$HOME_DIR" "$ROOT/bin/fm-promote.sh" promotion --mode direct-PR --yolo off
   refused "delivery check survives promotion" run_required status promotion
   assert_contains "$OUT" "delivery: unmet" "promotion lost delivery check"
@@ -483,6 +519,15 @@ SH
   chmod +x "$HOME_DIR/fakebin/gerrit-axi"
   accepted "register verified patch" env PATH="$HOME_DIR/fakebin:$PATH" FM_HOME="$HOME_DIR" \
     REVISION="$(git -C "$WT" rev-parse HEAD)" "$PR_CHECK" patch "$url"
+  sed -i.bak 's/^window=/window=fm:/' "$HOME_DIR/state/patch.meta"
+  echo harness=claude >> "$HOME_DIR/state/patch.meta"
+  echo "done: PR $url published for review" > "$HOME_DIR/state/patch.status"
+  printf '#!/bin/sh\necho fm-patch\n' > "$HOME_DIR/fakebin/tmux"
+  local gen
+  gen=$("$ROOT/bin/fm-busy-event.sh" arm "$HOME_DIR/state" patch)
+  "$ROOT/bin/fm-busy-event.sh" apply "$HOME_DIR/state" patch idle --gen "$gen" --source claude-hook --event stop
+  accepted "read stale patch report" env FM_HOME="$HOME_DIR" PATH="$HOME_DIR/fakebin:$PATH" REVISION="$other" "$ROOT/bin/fm-crew-state.sh" patch
+  assert_contains "$OUT" "not the published content" "stale Gerrit done accepted: $OUT"
   refused "same URL, different patch" env PATH="$HOME_DIR/fakebin:$PATH" FM_HOME="$HOME_DIR" \
     REVISION="$other" "$PR_CHECK" patch "$url"
   assert_contains "$OUT" "not the published content" "wrong Gerrit refusal: $OUT"
@@ -491,7 +536,7 @@ SH
 
 test_blocking_citation() {
   local instruction='Do not e.g. require approval for every email. Ask before sending this draft.'
-  make_ship email-rule "$instruction" 'Write the draft.'
+  make_ship email-rule "$instruction"$'\n- Check   the price.\n* Choose the date.' 'Write the draft.'
   accepted "add mail task" tasks_in "$HOME_DIR" add email-rule Draft --repo sample
   refused "direct captain hold" env FM_HOME="$HOME_DIR" "$ROOT/bin/fm-tasks-axi.sh" hold email-rule --kind=captain --reason Send
   assert_contains "$OUT" "fm-captain-hold.sh hold" "missing canonical command"
@@ -502,6 +547,7 @@ test_blocking_citation() {
     --basis "captain:Ask before sending this draft."
   accepted "complete instruction" run_captain "$HOME_DIR" hold email-rule --title Draft --reason Send \
     --basis "captain:$instruction"
+  accepted "complete list item" run_captain "$HOME_DIR" hold email-rule --reason Send --basis "captain:Check the price."
   pass "blocking quotes retain the whole instruction"
 }
 
@@ -581,6 +627,7 @@ test_a_required_verification_needs_execution_evidence
 test_ready_registration_checks_the_delivered_commit
 test_routine_work_needs_no_basis_and_creates_no_hold
 test_existing_boundaries_still_hold
+test_keyed_approval
 test_a_later_captain_decision_supersedes_an_earlier_one
 test_malformed_and_promoted_required_checks
 test_recommendations_are_optional

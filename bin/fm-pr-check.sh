@@ -366,13 +366,10 @@ FM_DOD_REFRESH_REMOTES=1
 # that lock while still taking the live metadata lock.
 # The gate below is skipped when the forge already proves the head, so the
 # brief's required checks are asked separately, about that delivered head.
-GATE_META=$META
 BRIEF="${FM_DATA_OVERRIDE:-$FM_HOME/data}/$ID/brief.md"
-if [ -f "$BRIEF" ] && grep '^Required check:' "$BRIEF" >/dev/null; then
+if [ "$PROVIDER" != gerrit ] && [ -f "$BRIEF" ] && grep '^Required check:' "$BRIEF" >/dev/null; then
   CHECKS=$(fm_dod_required_checks "$BRIEF") || exit 1
-  if [ -n "$CHECKS" ] && [ "$PROVIDER" = gerrit ]; then
-    GATE_META=
-  elif [ -n "$CHECKS" ]; then
+  if [ -n "$CHECKS" ]; then
     case "$PROVIDER" in
       gitlab|forgejo)
         if "fm_pr_${PROVIDER}_read_record" "$HOST" "$PROJECT_PATH" "$NUMBER" && fm_pr_head_valid "$FM_PR_RECORD_HEAD"; then
@@ -386,7 +383,7 @@ if [ -f "$BRIEF" ] && grep '^Required check:' "$BRIEF" >/dev/null; then
   fi
 fi
 if { [ -z "$PR_HEAD" ] || ! fm_dod_forge_head_is_named_head "$MODE"; } \
-  && ! GATE_REASON=$(fm_dod_accept_ship_done "${KIND:-ship}" "$MODE" "$WT" "$PROJECT" "$DONE_LINE" "$STATE" "$ID" "$GATE_META" \
+  && ! GATE_REASON=$(fm_dod_accept_ship_done "${KIND:-ship}" "$MODE" "$WT" "$PROJECT" "$DONE_LINE" "$STATE" "$ID" "$META" \
     "${FM_MERGE_HOLDS_CONTROL_LOCK:+control-locked}"); then
   echo "error: $GATE_REASON" >&2
   exit 1

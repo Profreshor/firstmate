@@ -685,6 +685,14 @@ resolution_block() {  # <mode>
   is_blank "$selected" || printf 'Selected answer: %s\n' "$selected"
 }
 
+require_complete_hold() {
+  local id=$1 state=$2 body=$3
+  if [ "$state" != "done" ] \
+    && [ -n "$(body_hold_set_timestamp "$(decode_shown_value "$body")")" ]; then
+    fail "captain-held task $id carries a recorded answer from an earlier call, but its newer hold never completed; re-run the hold or answer it again"
+  fi
+}
+
 # Durable state of one captain call: an active captain hold (annotations
 # surviving even when a date gate has expired) or a recorded captain answer.
 # Without captain annotations, an open task's leading stamp can signal an
@@ -709,10 +717,7 @@ verify_hold_durable() {  # <task-id>
     return 0
   fi
   if body_has_resolution_record "$body"; then
-    if [ "$state" != "done" ] \
-      && [ -n "$(body_hold_set_timestamp "$(decode_shown_value "$body")")" ]; then
-      fail "captain-held task $id carries a recorded answer from an earlier call, but its newer hold never completed; re-run the hold or answer it again"
-    fi
+    require_complete_hold "$id" "$state" "$body"
     return 0
   fi
   fail "captain-held task $id is neither held for the captain nor closed with a recorded captain answer"
@@ -1298,7 +1303,11 @@ check_basis() {  # <basis> <captain-intent-text>; a basis that does not hold is 
       case "$ref" in
         *[!A-Za-z0-9._-]*)
           if [ "${3:-}" = hold ]; then
-            [ "$(basis_text "$2")" = "$ref" ] \
+            REF="$ref" awk '
+              { $1 = $1; sub(/^([-*+]|[0-9]+[.)]) /, "") }
+              $0 == ENVIRON["REF"] { found = 1 }
+              END { exit !found }
+            ' <<<"$2" \
               || fail "use --basis captain:<decision-id> or --basis 'captain:<complete instruction from the brief intent>'"
           elif [[ "$(basis_text "$2")" != *"$ref"* ]]; then
             fail "basis captain:$ref quotes words that are not in the brief's ## Captain's intent"
@@ -1379,6 +1388,7 @@ command_approved() {
     && [ "$(show_field_value "$TASK_SHOW_OUTPUT" hold_kind)" = captain ]; then
     fail "task $id is held for the captain, so its earlier approval no longer stands"
   fi
+  require_complete_hold "$id" "$(show_field "$TASK_SHOW_OUTPUT" state)" "$(show_field "$TASK_SHOW_OUTPUT" body)"
   approved=$(printf '%s\n' "$DECISION_RECORD" | sed -n -e '/^$/q' -e 's/^Approved content: //p')
   [ -n "$approved" ] || fail "the newest captain decision on $id approved no exact content"
   if [ "$(content_digest "$content")" = "$approved" ]; then
@@ -1514,7 +1524,7 @@ command_hold() {
 # preserving the previous body below it and archiving the pristine original.
 # Successful closure removes the stamp to restore resolution-first ordering.
 write_resolution_record() {  # <task-id> <mode> <shown-body>
-  local id=$1 mode=$2 body=$3 new_body tmp hold_set
+  local id=$1 mode=$2 body=$3 new_body hold_set
   new_body=$(resolution_block "$mode")
   body=$(decode_shown_value "$body") \
     || fail "could not decode the existing body for $id"
@@ -1530,6 +1540,11 @@ write_resolution_record() {  # <task-id> <mode> <shown-body>
   if [ -n "$body" ]; then
     new_body=$(printf '%s\n\n%s' "$new_body" "$body")
   fi
+  store_resolution_body "$id" "$new_body"
+}
+
+store_resolution_body() {
+  local id=$1 new_body=$2 tmp
   if [ -n "$APPROVED_FILE" ]; then
     if ! mkdir -p "$DATA/$id" || ! cp -- "$APPROVED_FILE" "$DATA/$id/approved-content"; then
       fail "could not keep the approved content for $id"
@@ -1639,6 +1654,7 @@ command_answer() {
     fail "task $id stays held: $RELEASE_AWAY_REASON"
   fi
   load_decision "$decision_file"
+  local answer_digest=$DECISION_DIGEST
   [ "$approves_set" = 0 ] || load_approved_content "$approves"
   acquire_task_control_lock "$id"
   if [ "$release" = 1 ]; then
@@ -1652,6 +1668,23 @@ command_answer() {
   hold_kind=$(show_field_value "$show" hold_kind)
   body=$(show_field "$show" body)
   if [ "$release" = 1 ]; then outcome=released; else outcome=answered; fi
+  if [ "$approves_set" = 1 ] && [[ "$DECISION_TEXT" = "Captain answered this call through "* ]] \
+    && { [ "$state" = done ] || [ "$hold_kind" != captain ]; } \
+    && [ "$(recorded_decision_digest "$body" || true)" = "$answer_digest" ]; then
+    require_complete_hold "$id" "$state" "$body"
+    local original bound decoded
+    DECISION_DIGEST=$answer_digest
+    original=$(APPROVED_DIGEST='' resolution_block "$outcome")
+    bound=$(resolution_block "$outcome")
+    decoded=$(decode_shown_value "$body") || fail "could not decode the answer on $id"
+    case "$decoded"$'\n' in
+      "$original"$'\n'*) store_resolution_body "$id" "$bound${decoded#"$original"}" ;;
+      "$bound"$'\n'*) ;;
+      *) fail "task $id records a different answer, mode or approved content" ;;
+    esac
+    printf '%s: %s\n' "$outcome" "$id"
+    return 0
+  fi
   # The occurrence the parent line names: the record about to be written is
   # one past those already in the body, and a retry names the newest one.
   occurrence=$(( $(resolution_record_count "$body") + 1 ))

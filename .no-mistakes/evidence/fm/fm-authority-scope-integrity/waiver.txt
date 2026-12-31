@@ -1,0 +1,102 @@
+/home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/fm-lab-kkk9dgyo
+
+$ bin/fm-captain-hold.sh basis --brief /home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/fm-lab-kkk9dgyo/data/outcome/brief.md 
+exit 0
+
+$ bin/fm-required-check.sh status outcome 
+exit 0
+
+$ bin/fm-tasks-axi.sh add reviewer Limit\ eligibility --repo sample 
+ok: added reviewer (repo sample) -> Queued
+task:
+  id: reviewer
+  title: Limit eligibility
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: task
+  repo: sample
+  priority: "-"
+  created: 2026-12-31
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi start reviewer` to move it to in flight
+  - Run `tasks-axi block reviewer --by <other>` to record a dependency
+exit 0
+# Task
+## Captain's intent
+Offer Other.
+
+## Firstmate spec
+Choose a parser.
+Restrict eligibility [basis: captain:reviewer]
+
+$ bin/fm-captain-hold.sh basis --brief /home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/fm-lab-kkk9dgyo/data/outcome/brief.md 
+fm-captain-hold: basis captain:reviewer names no task in this home whose newest record is a captain decision
+exit 1
+
+$ bin/fm-required-check.sh waive outcome verify --basis captain:reviewer 
+fm-captain-hold: basis captain:reviewer names no task in this home whose newest record is a captain decision
+exit 1
+
+$ bin/fm-captain-hold.sh hold exception --title Exception --repo sample --reason Skip\ verification\? --basis owned:risk 
+exception
+exit 0
+Skip verification for this commit.
+
+$ bin/fm-captain-hold.sh answer exception --decision-file /home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/fm-lab-kkk9dgyo/answer --release 
+released: exception
+exit 0
+
+$ bin/fm-required-check.sh waive outcome verify --basis captain:exception 
+verify: waived (captain:exception)
+exit 0
+
+$ bin/fm-required-check.sh status outcome 
+verify: met
+exit 0
+
+$ bin/fm-captain-hold.sh hold exception --title Exception --repo sample --reason Skip\ verification\? --basis owned:risk 
+exception
+exit 0
+Run verification.
+
+$ bin/fm-captain-hold.sh answer exception --decision-file /home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/fm-lab-kkk9dgyo/answer --release 
+released: exception
+exit 0
+
+$ bin/fm-required-check.sh status outcome 
+verify: unmet - required check verify waiver no longer applies to this delivery
+exit 1
+## In flight
+
+## Queued
+- [ ] reviewer - Limit eligibility (repo: sample) (since 2026-12-31)
+
+- [ ] exception - Exception (repo: sample) (kind: captain) (since 2026-12-31)
+  Resolution recorded by fm-captain-hold.
+  Decision digest: 58764f115f828c2a04e62bb678042239b5dad6324f7c73e0b02e3f1c244b2e5a
+  Resolution mode: released
+
+  Captain decision:
+  Run verification.
+
+  Captain hold basis: owned:risk
+
+  Resolution recorded by fm-captain-hold.
+  Decision digest: adcbdd30940e6d6e95b950e5e5c57fb9076fae64204b42e54852c026a6ed36c8
+  Resolution mode: released
+
+  Captain decision:
+  Skip verification for this commit.
+
+  Captain hold basis: owned:risk
+
+## Done

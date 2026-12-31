@@ -1,0 +1,112 @@
+/home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/fm-lab-5l5s5mij
+
+$ bin/fm-captain-hold.sh hold draft --basis owned:voice --title Draft --reason Send --repo sample 
+draft
+exit 0
+
+$ bin/fm-mail.sh send --approved draft test@example.invalid Notice Ships\ Monday. 
+fm-captain-hold: task draft has no captain decision as its newest record, so it approves no content
+fm-mail: not sent: the body is not what the captain approved on draft
+exit 1
+
+$ bin/fm-captain-hold.sh answers --source board 
+closed: draft
+answers: closed=1 skipped=0
+exit 0
+
+$ bin/fm-captain-hold.sh answer draft --decision-file /home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/fm-lab-5l5s5mij/decision --release --approves /home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/fm-lab-5l5s5mij/A 
+released: draft
+exit 0
+
+$ bin/fm-captain-hold.sh approved draft --content-file /home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/fm-lab-5l5s5mij/A 
+approved: draft
+exit 0
+
+$ bin/fm-captain-hold.sh hold draft --basis owned:voice --reason Revision 
+draft
+exit 0
+
+$ bin/fm-captain-hold.sh approved draft --content-file /home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/fm-lab-5l5s5mij/A 
+fm-captain-hold: task draft is held for the captain, so its earlier approval no longer stands
+exit 1
+
+$ bin/fm-captain-hold.sh answers --source board 
+closed: draft
+answers: closed=1 skipped=0
+exit 0
+
+$ bin/fm-captain-hold.sh answer draft --decision-file /home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/fm-lab-5l5s5mij/decision --release --approves /home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/fm-lab-5l5s5mij/B 
+released: draft
+exit 0
+
+$ bin/fm-captain-hold.sh approved draft --content-file /home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/fm-lab-5l5s5mij/B 
+approved: draft
+exit 0
+
+$ bin/fm-captain-hold.sh basis captain:draft 
+exit 0
+
+$ bin/fm-mail.sh send --approved draft test@example.invalid Notice Ships\ Monday. 
+--- /home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/fm-lab-5l5s5mij/data/draft/approved-content	2026-12-31 13:39:49.584703584 -0600
++++ /home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/fm-lab-5l5s5mij/fm-mail-approved.f9ddWC	2026-12-31 13:39:50.207714882 -0600
+@@ -1 +1 @@
+-Ships Tuesday.
++Ships Monday.
+\ No newline at end of file
+fm-captain-hold: content differs from what the captain approved on draft; restore the approved text or record a new answer
+fm-mail: not sent: the body is not what the captain approved on draft
+exit 1
+
+$ bin/fm-mail.sh send --approved draft test@example.invalid Notice Ships\ Tuesday. 
+approved: draft
+fm-mail send error: [Errno 111] Connection refused
+exit 1
+
+$ bin/fm-mail.sh send test@example.invalid Notice Ordinary\ mail. 
+fm-mail send error: [Errno 111] Connection refused
+exit 1
+
+$ bin/fm-captain-hold.sh hold draft --basis owned:voice --reason Third\ draft 
+draft
+exit 0
+
+$ bin/fm-tasks-axi.sh close draft 
+ok: done draft -> Done
+help[1]:
+  - Run `tasks-axi ready` to dispatch work unblocked by this
+exit 0
+
+$ bin/fm-captain-hold.sh approved draft --content-file /home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/fm-lab-5l5s5mij/B 
+fm-captain-hold: captain-held task draft carries a recorded answer from an earlier call, but its newer hold never completed; re-run the hold or answer it again
+exit 1
+## In flight
+
+## Queued
+## Done
+- [x] draft - Draft (repo: sample) (kind: captain) (done 2026-12-31) (hold: fm-hold-v1:VGhpcmQgZHJhZnQ=) (hold-kind: captain)
+  Captain hold set: 2026-12-31T19:39:51Z
+  Captain hold basis: owned:voice
+
+  Resolution recorded by fm-captain-hold.
+  Decision digest: 0bd6096ac3cf617405479926642169a6bfc9a36ca928ec14f0f805a0b1537e5b
+  Resolution mode: released
+  Approved content: b8bc4caad8e1104d6b7f95a23b8421debafe1f0a32f43d6bd98cf8dc0a175768
+
+  Captain decision:
+  Captain answered this call through board.
+  Task: draft
+  Answer: Send it.
+
+  Captain hold basis: owned:voice
+
+  Resolution recorded by fm-captain-hold.
+  Decision digest: 0bd6096ac3cf617405479926642169a6bfc9a36ca928ec14f0f805a0b1537e5b
+  Resolution mode: released
+  Approved content: a46d4fc17aa915b005401296cb83f9fd69a40507a8aa80e2e115a23f2514babe
+
+  Captain decision:
+  Captain answered this call through board.
+  Task: draft
+  Answer: Send it.
+
+  Captain hold basis: owned:voice

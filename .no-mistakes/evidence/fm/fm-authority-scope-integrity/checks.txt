@@ -1,0 +1,182 @@
+/home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/fm-lab-jxp_497g
+# Task
+## Captain's intent
+Set all three to Closed.
+
+## Firstmate spec
+Choose the parser.
+Required check: feedback: false [basis: agent:make mandatory]
+Required check: policy: false [basis: observation]
+Required check: status: test "$(grep -cx Closed outcomes)" = 3
+Required check: pipe: grep -x Closed outcomes | cat
+Required check: sequence: grep -qx Closed outcomes; echo finished
+Required check: handled: if grep -q Other outcomes; then exit 1; fi
+[fm/outcome de588c0] Cancelled
+ 1 file changed, 3 insertions(+)
+ create mode 100644 outcomes
+
+$ bin/fm-required-check.sh status outcome 
+feedback: recommendation
+policy: recommendation
+status: unmet - required check status has no execution evidence
+pipe: unmet - required check pipe has no execution evidence
+sequence: unmet - required check sequence has no execution evidence
+handled: unmet - required check handled has no execution evidence
+exit 1
+
+$ gate 
+required check status has no execution evidence; run bin/fm-required-check.sh run outcome status with that commit checked out in the worker copy
+exit 1
+
+$ bin/fm-required-check.sh waive outcome status --basis agent:preference 
+fm-required-check: a required check cannot be waived on agent: run it, or have whoever wrote the requirement remove its line
+exit 1
+
+$ bin/fm-required-check.sh run outcome status 
+status: failed at de588c0955e7c7b4420e3886e889bae4e4a7f08b (exit 1)
+exit 1
+
+$ bin/fm-required-check.sh run outcome pipe 
+pipe: failed at de588c0955e7c7b4420e3886e889bae4e4a7f08b (exit 1)
+exit 1
+
+$ bin/fm-required-check.sh run outcome sequence 
+sequence: failed at de588c0955e7c7b4420e3886e889bae4e4a7f08b (exit 1)
+exit 1
+
+$ bin/fm-required-check.sh run outcome handled 
+handled: passed at de588c0955e7c7b4420e3886e889bae4e4a7f08b (exit 0)
+exit 0
+
+$ bin/fm-required-check.sh status outcome 
+feedback: recommendation
+policy: recommendation
+status: unmet - required check status failed when it last ran
+pipe: unmet - required check pipe failed when it last ran
+sequence: unmet - required check sequence failed when it last ran
+handled: met
+exit 1
+
+$ gate 
+required check status failed when it last ran; run bin/fm-required-check.sh run outcome status with that commit checked out in the worker copy
+exit 1
+[fm/outcome 078ebe4] Closed
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+$ bin/fm-required-check.sh status outcome 
+feedback: recommendation
+policy: recommendation
+status: unmet - required check status failed when it last ran
+pipe: unmet - required check pipe failed when it last ran
+sequence: unmet - required check sequence failed when it last ran
+handled: unmet - required check handled passed at de588c0955e7c7b4420e3886e889bae4e4a7f08b, not at the delivered commit 078ebe48018e1383426598abfbd68d712afe62d9
+exit 1
+
+$ gate 
+required check status failed when it last ran; run bin/fm-required-check.sh run outcome status with that commit checked out in the worker copy
+exit 1
+
+$ bin/fm-required-check.sh waive outcome status --basis agent:preference 
+fm-required-check: a required check cannot be waived on agent: run it, or have whoever wrote the requirement remove its line
+exit 1
+
+$ bin/fm-required-check.sh run outcome status 
+status: passed at 078ebe48018e1383426598abfbd68d712afe62d9 (exit 0)
+exit 0
+
+$ bin/fm-required-check.sh run outcome pipe 
+Closed
+Closed
+Closed
+pipe: passed at 078ebe48018e1383426598abfbd68d712afe62d9 (exit 0)
+exit 0
+
+$ bin/fm-required-check.sh run outcome sequence 
+finished
+sequence: passed at 078ebe48018e1383426598abfbd68d712afe62d9 (exit 0)
+exit 0
+
+$ bin/fm-required-check.sh run outcome handled 
+handled: passed at 078ebe48018e1383426598abfbd68d712afe62d9 (exit 0)
+exit 0
+
+$ bin/fm-required-check.sh status outcome 
+feedback: recommendation
+policy: recommendation
+status: met
+pipe: met
+sequence: met
+handled: met
+exit 0
+
+$ gate 
+exit 0
+kind=ship
+mode=local-only
+worktree=/home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/fm-lab-jxp_497g/worker
+project=/home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/fm-lab-jxp_497g/projects/sample
+
+local_done_head=078ebe48018e1383426598abfbd68d712afe62d9
+[fm/outcome 342f2c7] Disclaimer
+ 1 file changed, 1 insertion(+)
+ create mode 100644 docs
+
+$ bin/fm-required-check.sh status outcome 
+feedback: recommendation
+policy: recommendation
+status: unmet - required check status passed at 078ebe48018e1383426598abfbd68d712afe62d9, not at the delivered commit 342f2c75b22560d6e9acff67b0f03555d105a5a6
+pipe: unmet - required check pipe passed at 078ebe48018e1383426598abfbd68d712afe62d9, not at the delivered commit 342f2c75b22560d6e9acff67b0f03555d105a5a6
+sequence: unmet - required check sequence passed at 078ebe48018e1383426598abfbd68d712afe62d9, not at the delivered commit 342f2c75b22560d6e9acff67b0f03555d105a5a6
+handled: unmet - required check handled passed at 078ebe48018e1383426598abfbd68d712afe62d9, not at the delivered commit 342f2c75b22560d6e9acff67b0f03555d105a5a6
+exit 1
+
+$ gate 
+required check status passed at 078ebe48018e1383426598abfbd68d712afe62d9, not at the delivered commit 342f2c75b22560d6e9acff67b0f03555d105a5a6; run bin/fm-required-check.sh run outcome status with that commit checked out in the worker copy
+exit 1
+status	0cf8e14fd8ad45bfd87be91694fbc6787904daa2	running	de588c0955e7c7b4420e3886e889bae4e4a7f08b	1798746008	started
+status	0cf8e14fd8ad45bfd87be91694fbc6787904daa2	failed	de588c0955e7c7b4420e3886e889bae4e4a7f08b	1798746008	exit 1
+pipe	9b764446f4c6c357dbe9e69050b4a146a91a65d3	running	de588c0955e7c7b4420e3886e889bae4e4a7f08b	1798746008	started
+pipe	9b764446f4c6c357dbe9e69050b4a146a91a65d3	failed	de588c0955e7c7b4420e3886e889bae4e4a7f08b	1798746008	exit 1
+sequence	aa2fe261c766c784ebadf3437ce29beb92e84536	running	de588c0955e7c7b4420e3886e889bae4e4a7f08b	1798746008	started
+sequence	aa2fe261c766c784ebadf3437ce29beb92e84536	failed	de588c0955e7c7b4420e3886e889bae4e4a7f08b	1798746008	exit 1
+handled	f005ef965d2c294a78e92987c4d552d3a6003ad7	running	de588c0955e7c7b4420e3886e889bae4e4a7f08b	1798746008	started
+handled	f005ef965d2c294a78e92987c4d552d3a6003ad7	passed	de588c0955e7c7b4420e3886e889bae4e4a7f08b	1798746008	exit 0
+status	0cf8e14fd8ad45bfd87be91694fbc6787904daa2	running	078ebe48018e1383426598abfbd68d712afe62d9	1798746008	started
+status	0cf8e14fd8ad45bfd87be91694fbc6787904daa2	passed	078ebe48018e1383426598abfbd68d712afe62d9	1798746008	exit 0
+pipe	9b764446f4c6c357dbe9e69050b4a146a91a65d3	running	078ebe48018e1383426598abfbd68d712afe62d9	1798746008	started
+pipe	9b764446f4c6c357dbe9e69050b4a146a91a65d3	passed	078ebe48018e1383426598abfbd68d712afe62d9	1798746008	exit 0
+sequence	aa2fe261c766c784ebadf3437ce29beb92e84536	running	078ebe48018e1383426598abfbd68d712afe62d9	1798746008	started
+sequence	aa2fe261c766c784ebadf3437ce29beb92e84536	passed	078ebe48018e1383426598abfbd68d712afe62d9	1798746008	exit 0
+handled	f005ef965d2c294a78e92987c4d552d3a6003ad7	running	078ebe48018e1383426598abfbd68d712afe62d9	1798746008	started
+handled	f005ef965d2c294a78e92987c4d552d3a6003ad7	passed	078ebe48018e1383426598abfbd68d712afe62d9	1798746008	exit 0
+scout
+## Authority and scope
+The captain owns business policy, product outcomes, risk appetite, editorial voice, commercial decisions, and objectives; you own how the accepted work is built and verified.
+Only `## Captain's intent`, later captain words relayed to you, recorded captain decisions, standing rules the captain gave, the project's own requirements, and real outside limits bind the outcome.
+`## Firstmate spec` is firstmate's build instruction: it serves the intent and never widens it, and a later explicit captain decision beats it and every earlier preference.
+Your own choices, findings, and recommendations, and those of any reviewer, validation, or documentation agent, are never captain authorization, whatever file or field they are written in.
+Make ordinary technical choices yourself and keep going; this section adds no approval to ask for.
+Deliver the requested outcome with the supplied words, tone, and items intact: do not substitute a different outcome, and do not drop an item over a speculative concern.
+Do not add a business rule, approval step, mandatory field, eligibility restriction, numeric limit, retention rule, disclaimer, warning, or operating constraint nobody with authority asked for; when your change or a pipeline step introduces one, have it removed and finish the work.
+One complaint or one incident is not a standing rule.
+Report a worthwhile improvement outside the request as an optional recommendation and continue.
+Never stop on a requirement you or another agent invented: correct it where it was written and continue.
+When something does stop you, name its real source in the status line.
+None of this loosens a security, destructive-action, credential, merge, or ask-user rule in this brief.
+A `[basis: ...]` marker on a spec line names what makes that line binding (`/home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/bin/fm-captain-hold.sh --help` owns the classes); an unmarked line is firstmate's own build choice.
+ship
+## Authority and scope
+The captain owns business policy, product outcomes, risk appetite, editorial voice, commercial decisions, and objectives; you own how the accepted work is built and verified.
+Only `## Captain's intent`, later captain words relayed to you, recorded captain decisions, standing rules the captain gave, the project's own requirements, and real outside limits bind the outcome.
+`## Firstmate spec` is firstmate's build instruction: it serves the intent and never widens it, and a later explicit captain decision beats it and every earlier preference.
+Your own choices, findings, and recommendations, and those of any reviewer, validation, or documentation agent, are never captain authorization, whatever file or field they are written in.
+Make ordinary technical choices yourself and keep going; this section adds no approval to ask for.
+Deliver the requested outcome with the supplied words, tone, and items intact: do not substitute a different outcome, and do not drop an item over a speculative concern.
+Do not add a business rule, approval step, mandatory field, eligibility restriction, numeric limit, retention rule, disclaimer, warning, or operating constraint nobody with authority asked for; when your change or a pipeline step introduces one, have it removed and finish the work.
+One complaint or one incident is not a standing rule.
+Report a worthwhile improvement outside the request as an optional recommendation and continue.
+Never stop on a requirement you or another agent invented: correct it where it was written and continue.
+When something does stop you, name its real source in the status line.
+None of this loosens a security, destructive-action, credential, merge, or ask-user rule in this brief.
+A `[basis: ...]` marker on a spec line names what makes that line binding (`/home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/bin/fm-captain-hold.sh --help` owns the classes); an unmarked line is firstmate's own build choice.
+Agent and observation bases mark recommendations, even on check lines. Otherwise a line in the active Firstmate spec starting `Required check: <key>:` names a command whose execution is part of done: once the commit you deliver is checked out here, including any pipeline fix (`no-mistakes axi sync` brings those in), run `/home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/bin/fm-required-check.sh run outcome <key>`, because the done report is refused without a passing run at the delivered commit; never report a check you did not run.

@@ -1,0 +1,85 @@
+/home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/fm-lab-no6baqrv
+
+$ bin/fm-tasks-axi.sh add origin Draft --repo sample 
+ok: added origin (repo sample) -> Queued
+task:
+  id: origin
+  title: Draft
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: task
+  repo: sample
+  priority: "-"
+  created: 2026-12-31
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi start origin` to move it to in flight
+  - Run `tasks-axi block origin --by <other>` to record a dependency
+exit 0
+
+$ bin/fm-captain-hold.sh basis standing:Use\ Canadian\ dollars. 
+exit 0
+
+$ bin/fm-captain-hold.sh basis standing:Review\ all\ messages 
+fm-captain-hold: basis standing:Review all messages is recorded only as an [observation], which is an agent's inference and not a captain rule
+exit 1
+
+$ bin/fm-captain-hold.sh hold universal --title Email --reason Send --repo sample --basis standing:approve\ every\ email 
+fm-captain-hold: basis standing:approve every email is recorded only as an [observation], which is an agent's inference and not a captain rule
+exit 1
+
+$ bin/fm-captain-hold.sh hold feedback --title Other --reason Mandatory --repo sample --basis agent:mandatory 
+fm-captain-hold: a hold cannot rest on agent: an agent's own choice or suggestion never makes work wait for the captain; correct it where it was written, keep it as an optional recommendation, and continue the work
+exit 1
+
+$ bin/fm-captain-hold.sh basis captain:origin 
+fm-captain-hold: basis captain:origin names no task in this home whose newest record is a captain decision
+exit 1
+
+$ bin/fm-tasks-axi.sh hold origin --kind=captain --reason Send 
+fm-tasks-axi: use bin/fm-captain-hold.sh hold <id> --reason <reason> --basis <class>:<reference> for captain holds
+exit 2
+
+$ bin/fm-captain-hold.sh hold separate --origin origin --title Pause --reason Send --basis captain:require\ approval\ for\ every\ email. 
+fm-captain-hold: use --basis captain:<decision-id> or --basis 'captain:<complete instruction from the brief intent>'
+exit 1
+
+$ bin/fm-captain-hold.sh hold separate --origin origin --title Pause --reason Send --basis captain:Wait. 
+separate
+exit 0
+
+$ bin/fm-captain-hold.sh hold destroy --title Delete --repo sample --reason Remove\ table\? --basis owned:destructive 
+destroy
+exit 0
+
+$ bin/fm-captain-hold.sh answer destroy --decision-file /home/curtis/.no-mistakes/worktrees/aa96bb817995/01MB6QD1J1ERZA9JK6VHEHFQKB/fm-lab-no6baqrv/answer --release 
+fm-captain-hold: task destroy stays held: the away-posture record exists, and a captain hold is released only by the captain in an attended session; retry --release after the return archives the record
+exit 1
+
+$ bin/fm-captain-hold.sh open destroy 
+exit 0
+## In flight
+
+## Queued
+- [ ] origin - Draft (repo: sample) (since 2026-12-31)
+
+- [ ] separate - Pause (repo: firstmate) (kind: captain) (since 2026-12-31) (hold: fm-hold-v1:U2VuZA==) (hold-kind: captain)
+  Captain hold set: 2026-12-31T19:39:26Z
+  Captain hold origin: origin
+
+  Captain hold basis: captain:Wait.
+
+  Origin: origin
+
+- [ ] destroy - Delete (repo: sample) (kind: captain) (since 2026-12-31) (hold: fm-hold-v1:UmVtb3ZlIHRhYmxlPw==) (hold-kind: captain)
+  Captain hold set: 2026-12-31T19:39:27Z
+  Captain hold basis: owned:destructive
+## Done

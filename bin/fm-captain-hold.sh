@@ -63,24 +63,28 @@
 #
 # BASIS: WHERE A REQUIREMENT OR A HOLD GETS ITS FORCE.
 # A basis is `<class>:<reference>`, and this list is its single owner:
-#   captain:<reference>     the captain's own instruction or decision. A
-#                           reference that is one task id must name a task whose
-#                           newest record holds the captain's decision, which
-#                           stays citable if the task is held again; anything
-#                           longer must quote the brief's `## Captain's intent`.
+#   captain:<reference>     a task id whose newest resolution records a captain
+#                           decision, still citable after a re-hold. In a spec,
+#                           a reference outside the task-id alphabet may instead
+#                           quote part of the brief's `## Captain's intent`.
+#                           For holds, try a complete intent line first, even
+#                           for a single word, ignoring list prefixes and
+#                           normalizing whitespace. Use the origin's brief
+#                           only when the held task has none.
 #   standing:<exact words>  a standing rule the captain gave: the words must
-#                           match a complete directive entry in data/captain.md
-#                           or data/captain-shared.md.
+#                           match a complete entry in data/captain.md or
+#                           data/captain-shared.md without an [observation]
+#                           or [preference] tag.
 #   repository:<rule>       a rule the project itself carries.
 #   external:<source>       a limit an outside platform, law, or service sets.
 #   technical:<constraint>  something the work cannot function without.
 #   agent[:<note>]          an agent's own implementation choice.
 #   observation[:<note>]    an agent's inference, preference, or suggestion.
-# `basis` exits 0 when a basis is well formed and its captain or standing
-# reference resolves, and 1 naming what does not. The other references are
-# recorded as given and never verified here. With `--brief` it checks every
-# `[basis: ...]` marker in that brief's `## Firstmate spec`, and a spec with no
-# marker passes, because an unmarked line is firstmate's own build choice.
+# `basis` checks the class and required reference, resolving captain and
+# standing citations only. With `--brief` it checks markers in the active
+# `## Firstmate spec`, skipping fenced examples and backtick-quoted markers.
+# Exit 0 on success or 1 naming the failed check.
+# An unmarked spec passes. An unmarked line is firstmate's own build choice.
 # Every record is written by an agent, so this proves that a citation resolves,
 # never that the captain is the one who typed it.
 #
@@ -94,9 +98,10 @@
 # `answer --approves` binds the captain's answer to the exact bytes of one file
 # (trailing newlines ignored): the record gains an `Approved content:` digest
 # and the file is kept at data/<task>/approved-content. `approved` compares
-# outgoing content with the newest record and exits 1 with a diff when they
-# differ, when that record approved no content, or when the task is held for the
-# captain again. Nothing is checked unless a caller asks.
+# outgoing content with the newest decision. A captain hold or a leading
+# hold stamp invalidates prior approval, even if the stamp survives closure.
+# A mismatch exits 1 and shows a diff if the saved copy matches the digest.
+# Nothing is checked unless a caller asks.
 #
 # `answer` records the captain's exact words and resolves the call in the same
 # act. It requires a non-empty captain decision file of at most 8192 bytes.
@@ -958,7 +963,7 @@ body_hold_set_timestamp() {  # <decoded-task-body>
     | head -1
 }
 
-write_hold_set_stamp() {  # <task-id> <shown-body> <timestamp> <preserve-existing-0-or-1>
+write_hold_set_stamp() {  # <task-id> <shown-body> <timestamp> <preserve-existing-0-or-1> <basis>
   local id=$1 body=$2 hold_set=$3 preserve=$4 basis=$5 existing new_body tmp
   body=$(decode_shown_value "$body") \
     || fail "could not decode the existing body for $id"

@@ -33,8 +33,10 @@ It never reads report bodies, review artifacts, terminal output, or chat.
 
 | Subcommand | What it does | Details |
 | --- | --- | --- |
+| `basis` | Checks a citation or the markers in a brief. | [Basis rules](../bin/fm-captain-hold.sh) |
 | `hold` | Creates or reuses a task and holds it for the captain. | [Creating a hold](#creating-a-hold-hold) |
 | `answer` | Records the captain's exact words and resolves the call. | [Answering a call](#answering-a-call-answer) |
+| `approved` | Checks proposed content against the latest approval. | [Answering a call](#answering-a-call-answer) |
 | `complete` | Records the reviewed captain-held task ids in the originating task's metadata. | [Recording a reviewed inventory](#recording-a-reviewed-inventory-complete) |
 | `verify` | Read-only check that scout teardown runs before removing source state. | [Checking before scout teardown](#checking-before-scout-teardown-verify) |
 | `open` | Read-only check of whether a row is still an open captain call. | [Cleanup never closes a captain call](#cleanup-never-closes-a-captain-call) |
@@ -50,16 +52,14 @@ It never reads report bodies, review artifacts, terminal output, or chat.
 The `hold` subcommand is the mandatory captain-hold creation path.
 It works in this order:
 
-1. It uses an existing task, or creates one when nothing exists to hold.
-2. It records the task's UTC hold-set timestamp as the leading line of the task body.
-3. It invokes the underlying tasks-axi hold operation.
-4. It verifies the captain-hold annotations and timestamp.
+1. It checks the required basis before creating or changing a task.
+2. It uses an existing task or creates one when nothing exists to hold.
+3. It writes the UTC hold-set timestamp and basis at the top of the task body.
+4. It invokes the underlying tasks-axi hold operation and verifies the captain-hold annotations and timestamp.
 5. In a secondmate home, it publishes the verified hold to the parent channel.
 6. When `--origin` is supplied, it records the origin on the task, replacing any previous association only after the backend hold succeeds.
-7. Each hold or re-hold records its required `--basis` alongside the timestamp.
 
-`hold` checks the basis before it writes or creates anything, and refuses one that names an agent's own choice or observation, or a captain instruction or standing rule it cannot find.
-`bin/fm-captain-hold.sh --help` owns the classes and what each check proves.
+`bin/fm-captain-hold.sh --help` owns the basis classes and what each check proves.
 Historical holds remain valid without a recorded basis.
 
 Publishing the stamp first ensures a snapshot cannot observe a newly captain-held task without the timestamp that defines its age.
@@ -79,8 +79,9 @@ Repeat and edge cases:
   Parent publication is attempted before that write in a secondmate home, so an origin-write failure cannot skip delivery; a channel failure retains the existing `actionable:` diagnostic.
   Re-running `hold` retries origin publication without duplicating the parent decision.
 - If an incomplete hold leaves a stamp above an earlier answer, the [completion durability boundary](#recording-a-reviewed-inventory-complete) applies.
-  When the task already records its previous origin, replaying the earlier `answer --release` can remove that stamp, and normal work completion can retain the answer, but neither transition changes the stored origin: neither can certify the failed move's new origin.
-  Re-running `hold` completes the move, and re-running the same `answer --release` also normalizes a release interrupted before its stamp was removed.
+  Replaying an earlier release cannot clear a newer hold basis or certify a new origin.
+  Re-run the hold to complete the move.
+  A matching release retry can still remove the stamp when the interrupted answer sits immediately beneath it.
 - The reason may contain parentheses, semicolons, quotes, and line breaks.
   [`bin/fm-hold-reason-lib.sh`](../bin/fm-hold-reason-lib.sh) owns the storage encoding and compatibility rules; [`bin/fm-tasks-axi.sh --help`](../bin/fm-tasks-axi.sh) owns the public read commands and output contract.
 
@@ -94,10 +95,10 @@ The `answer` subcommand records the captain's exact words and resolves the call 
 | `answer --release` | Frees a captain-gated work item to proceed without completing it. |
 
 Either form accepts `--approves <content-file>` when the captain approved exact content.
-The record then carries that content's digest, and the read-only `approved` subcommand compares outgoing content with the newest record.
-The same words over different content are a new answer, so they supersede the earlier approval instead of replaying it.
+On a re-held task, the same words approving different content record a new decision.
+See [the command header](../bin/fm-captain-hold.sh) for content comparison and the saved approval copy.
 
-It requires a non-empty captain decision file of at most 8192 bytes.
+`answer` requires a non-empty captain decision file of at most 8192 bytes.
 With [answer words enabled](configuration.md#answer-words-confighold-answer-words), it also refuses a file containing only an option selection, such as `A`.
 `bin/fm-captain-hold.sh --help` owns the exact selection shapes it refuses.
 `answer --release` is attended-only: while the away-posture record exists it is refused before anything is written, and the keyed-answer intake refuses a `release` line the same way, because only the captain in an attended session releases a captain hold.
@@ -578,11 +579,12 @@ The suite does not test the accepted merge-to-cleanup re-hold window or asynchro
 - Non-forced scout teardown always requires the durable inventory verification.
 - The recorded-answer guard holds: a bare `tasks-axi done` close fails `verify` until `answer` records the captain's word, and an ordinary finished task cannot be dressed up as an answered call.
 - `test_hold_origins_follow_backend_holds` exercises lookup, backend-hold, and origin-write failures for new, active, and released holds, including secondmate publication and retry deduplication.
-- `test_interrupted_origin_move_does_not_inherit_the_previous_answer` exercises failed restoration, TERM interruption, active and expired holds, earlier-answer replay, and normal released-work completion against the [hold failure semantics](#creating-a-hold-hold) and inventory checks above.
+- `test_interrupted_origin_move_does_not_inherit_the_previous_answer` exercises failed restoration, TERM interruption, active and expired holds, and normal released-work completion against the [hold failure semantics](#creating-a-hold-hold) and inventory checks above.
 - An answered call that markdown Done retention moved into the Done archive still passes `verify`, `complete`, and scout teardown, while an archived close carrying no recorded answer still refuses teardown, and an attested call found nowhere is refused by name.
 
 ### Answers, stamps, and deferral
 
+- [Authority and scope tests](../tests/fm-authority-scope.test.sh) cover citation checks, approved content, and refusal to replay a release over a newer hold basis.
 - Answer-time resolution works through a bound channel with task-id keys.
   This includes the `release` mode, mode-matched replay idempotence, and the refusal of drifted, mode-mismatched, absent, unheld, and already-closed keys.
 - The chat channel reaches the same intake.

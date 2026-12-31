@@ -1267,7 +1267,7 @@ fm_dod_required_check_met() {  # <evidence-file> <key> <command> <commit>
   return 1
 }
 
-# 0 when every required check of a ship brief ran and passed at the delivered
+# 0 when every required check of a ship brief passed or has a valid waiver at the delivered
 # commit: <delivered> when the forge's head is known to be the delivered one,
 # else the worker copy's HEAD. A brief that names none needs nothing.
 fm_dod_required_checks_met() {  # <kind> <state> <id> <worktree> [<delivered>]
@@ -1298,7 +1298,8 @@ fm_dod_required_checks_met() {  # <kind> <state> <id> <worktree> [<delivered>]
   done <<<"$rows"
 }
 
-# 0 when <line> is not a ship done: to gate, when the task's meta records
+# Ungated reports pass. A gated ship done: must first satisfy
+# fm_dod_required_checks_met. It then passes when the task's meta records
 # forge=external and fm_dod_accept_external_review_done accepts it, when it
 # names the task's recorded PR whose head the forge holds, when it names a
 # Gerrit change whose current patch set carries the worker copy's HEAD tree, or otherwise when its named

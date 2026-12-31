@@ -54,7 +54,7 @@ Marking rules:
   Only the captain's explicit standing instruction can remove that marker or replace a standing entry.
   Apply a task-specific exception only to that task and keep the standing entry.
   An older entry with neither marker nor a known source keeps the force it has; raise a doubtful one with the captain rather than downgrading it.
-- An entry matching its file's `pinned` default carries no marker at all; every `aging` and `perishable` entry always carries its dated marker, whose letter names the tier, so a clock-carrying entry is never ambiguous with unmarked legacy material.
+- An entry matching its file's `pinned` default carries no tier marker; every `aging` and `perishable` entry always carries its dated marker, whose letter names the tier, so a clock-carrying entry is never ambiguous with unmarked legacy material.
 - Marker and header-pointer bytes count toward the startup-memory budget: the pass's own bookkeeping is costed content, never free, which is why the spellings above are as short as they are.
 - Each memory file's header carries at most a one-line pointer naming this skill as the scheme owner, such as `<!-- memory tiers: see the stow skill -->`.
   This skill text is the single owner of tier semantics, marker spellings, and clocks, and no memory file header may restate them.

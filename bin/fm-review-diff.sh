@@ -24,18 +24,11 @@
 # The same opt-in anchors a local-only ship with a recorded base_branch= that
 # way on <base_branch>, the local branch bin/fm-merge-local.sh lands it on; any
 # other task with a recorded base keeps origin/<base_branch>.
-# When state/<id>.meta records pr= as a GitHub pull-request URL, a Forgejo
-# pull-request URL (addressed /pulls/<n> but served by the instance as the
-# same refs/pull/<n>/head ref), or a bare number for an open PR, the compare
-# side is ALWAYS a freshly fetched
-# refs/pull/<n>/head by default so review stays current after no-mistakes fix
-# rounds push to the PR. A recorded pr_head= is only a fallback when fetch fails
-# (stale recorded SHAs must never win over a reachable remote PR head). If
-# neither PR head can be resolved, fall back to the local branch with a warning.
-# A GitLab merge request and a Gerrit change expose no comparable ref and record
-# no pr_head, so a task recording one always takes that warning path;
-# docs/architecture.md owns that fallback. Without pr=, compare the task's
-# immutable ship branch recorded in state/<id>.meta ("fm/<id>" for records
+# Prefer a fresh pull head so review includes no-mistakes fixes pushed
+# after registration. See docs/architecture.md for provider fallbacks.
+# A bare PR number also selects refs/pull/<n>/head.
+# Without pr=, compare the task's immutable ship branch recorded in
+# state/<id>.meta ("fm/<id>" for records
 # created before that field existed), or the worktree's checked-out branch when
 # that branch does not exist in the worktree. A recorded branch that is not a
 # valid git branch name is refused instead of taking that fallback, the same

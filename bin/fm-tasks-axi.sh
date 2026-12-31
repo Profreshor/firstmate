@@ -96,7 +96,13 @@ absolute_from_caller() {  # <path-value>
 
 ARGS=()
 path_value_next=0
+previous=
 for arg in "$@"; do
+  case "${1:-}:$previous:$arg" in
+    hold:--kind:captain|hold:*:--kind=captain)
+      fail "use bin/fm-captain-hold.sh hold <id> --reason <reason> --basis <class>:<reference> for captain holds" ;;
+  esac
+  previous=$arg
   if [ "$path_value_next" = 1 ]; then
     ARGS+=("$(absolute_from_caller "$arg")")
     path_value_next=0

@@ -283,6 +283,10 @@ test_a_required_verification_needs_execution_evidence() {
   accepted "waive by decision" run_required waive skipped-check import-sample --basis captain:exception
   accepted "current waiver" done_gate skipped-check
   accepted "reopen exception" run_captain "$HOME_DIR" hold exception --reason Reconsider --basis owned:risk
+  request_reconciles "$HOME_DIR" board exception || fail "could not request reconciliation"
+  echo "Still waiting for the vendor." > "$HOME_DIR/note"
+  accepted "annotate exception" run_captain "$HOME_DIR" reconcile note exception --note-file "$HOME_DIR/note"
+  accepted "notes leave the decision intact" run_required status skipped-check
   accepted "read decision history" tasks_in "$HOME_DIR" show exception --full
   assert_contains "$OUT" "Captain hold basis: quoted decision" "re-hold rewrote the previous decision"
   accepted "withdraw exception" answer_task "$HOME_DIR" exception 'Run it.' --release
@@ -322,6 +326,16 @@ SH
   accepted "check at the delivered commit" run_required run pipeline-head status-name
   accepted "ready registration once checked" register
   assert_grep 'pr=https://github.com/acme/sample/pull/7' "$HOME_DIR/state/pipeline-head.meta" "the PR was not recorded"
+  commit_file notes.txt 'replacement PR'
+  sed -i.bak 's/^window=/window=fm:/' "$HOME_DIR/state/pipeline-head.meta"
+  echo harness=claude >> "$HOME_DIR/state/pipeline-head.meta"
+  echo 'done: PR https://github.com/acme/sample/pull/8 checks green' > "$HOME_DIR/state/pipeline-head.status"
+  printf '#!/bin/sh\necho fm-pipeline-head\n' > "$HOME_DIR/fakebin/tmux"
+  local gen
+  gen=$("$ROOT/bin/fm-busy-event.sh" arm "$HOME_DIR/state" pipeline-head)
+  "$ROOT/bin/fm-busy-event.sh" apply "$HOME_DIR/state" pipeline-head idle --gen "$gen" --source claude-hook --event stop
+  accepted "read replacement status" env FM_HOME="$HOME_DIR" PATH="$HOME_DIR/fakebin:$PATH" "$ROOT/bin/fm-crew-state.sh" pipeline-head
+  assert_contains "$OUT" "not at the delivered commit $(git -C "$WT" rev-parse HEAD)" "replacement inherited earlier evidence: $OUT"
   pass "the evidence must cover the commit the pipeline delivered"
 }
 
@@ -415,7 +429,7 @@ Investigation only: probe the old exporter.
 ```
 Required check: sample: false
 ~~~~
-Required check: delivery: true
+Required check: delivery: test -d . [basis: repository:delivery contract]
 Required check: delivery: false
 # Other
 Required check: outside: false
@@ -427,10 +441,43 @@ EOF
   accepted "promote" env FM_HOME="$HOME_DIR" "$ROOT/bin/fm-promote.sh" promotion --mode direct-PR --yolo off
   refused "delivery check survives promotion" run_required status promotion
   assert_contains "$OUT" "delivery: unmet" "promotion lost delivery check"
+  sed -i.bak 's/repository:delivery contract/captain:missing-decision/' "$brief"
+  refused "promoted citation still validated" run_captain "$HOME_DIR" basis --brief "$brief"
+  sed -i.bak 's/captain:missing-decision/repository:delivery contract/' "$brief"
   accepted "run promoted check" run_required run promotion delivery
+  sed -i.bak 's/repository:delivery contract/repository:updated reference/' "$brief"
   accepted "no scout probes required" run_required status promotion
   assert_equals "delivery: met" "$OUT" "unexpected promoted check"
   pass "only active delivery checks survive promotion"
+}
+
+test_blocking_citation() {
+  make_ship email-rule 'Do not require approval for every email. Ask before sending this draft.' 'Write the draft.'
+  accepted "add mail task" tasks_in "$HOME_DIR" add email-rule Draft --repo sample
+  refused "direct captain hold" env FM_HOME="$HOME_DIR" "$ROOT/bin/fm-tasks-axi.sh" hold email-rule --kind=captain --reason Send
+  assert_contains "$OUT" "fm-captain-hold.sh hold" "missing canonical command"
+  refused "negation stripped" run_captain "$HOME_DIR" hold email-rule --title Draft --reason Send \
+    --basis "captain:require approval for every email."
+  assert_contains "$OUT" "complete sentence" "missing citation remedy"
+  accepted "complete instruction" run_captain "$HOME_DIR" hold email-rule --title Draft --reason Send \
+    --basis "captain:Ask before sending this draft."
+  pass "blocking quotes retain the whole instruction"
+}
+
+test_local_evidence() {
+  make_ship local-proof 'Check before landing.' 'Required check: ready: test ! -f ../unavailable'
+  sed -i.bak 's/^mode=.*/mode=local-only/' "$HOME_DIR/state/local-proof.meta"
+  commit_file feature ready
+  accepted "check local head" run_required run local-proof ready
+  FM_HOME="$HOME_DIR" fm_dod_accept_ship_done ship local-only "$WT" "$HOME_DIR/projects/sample" \
+    "done: ready in branch fm/local-proof" "$HOME_DIR/state" local-proof "$HOME_DIR/state/local-proof.meta" \
+    || fail "could not pin local head"
+  touch "$HOME_DIR/unavailable"
+  refused "local rerun" run_required run local-proof ready
+  refused "obsolete local evidence" env FM_HOME="$HOME_DIR" "$ROOT/bin/fm-merge-local.sh" local-proof
+  assert_contains "$OUT" "required check ready failed" "wrong local refusal: $OUT"
+  assert_absent "$HOME_DIR/projects/sample/feature" "failed verification landed"
+  pass "local landing rechecks evidence for the pinned head"
 }
 
 test_dirty_rerun() {
@@ -495,5 +542,7 @@ test_routine_work_needs_no_basis_and_creates_no_hold
 test_existing_boundaries_still_hold
 test_a_later_captain_decision_supersedes_an_earlier_one
 test_malformed_and_promoted_required_checks
+test_blocking_citation
+test_local_evidence
 test_dirty_rerun
 test_forge_evidence

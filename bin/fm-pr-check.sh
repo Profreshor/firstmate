@@ -336,6 +336,12 @@ fi
 
 "$FM_ROOT/bin/fm-guard.sh" || true
 
+# GitHub exposes pr_head directly. GitLab and Forgejo need a JSON record,
+# so read and store their heads only for required checks. Otherwise the
+# review diff can fetch the live head and teardown reads it independently.
+# Gerrit revisions identify individual patch sets. Recording one would
+# freeze review at that revision after an amend or rebase, so verify the
+# current patch set against the worker tree instead.
 WT=$(grep '^worktree=' "$META" | tail -1 | cut -d= -f2- || true)
 PR_HEAD=
 if [ "$PROVIDER" = github ] && [ -n "$WT" ] && [ -d "$WT" ] && command -v gh >/dev/null 2>&1; then

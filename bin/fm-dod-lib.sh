@@ -1006,10 +1006,11 @@ fm_dod_forge_head_is_named_head() {  # <mode>
 # merge. A recorded Gerrit change needs neither: its pr= is written only after
 # the live published-tree check accepted it.
 fm_dod_recorded_pr_on_forge() {  # <state> <id> <meta> <mode> <url>
-  local state=$1 id=$2 meta=$3 mode=$4 url=$5
+  local state=$1 id=$2 meta=$3 mode=$4 url=$5 head
   [ -n "$meta" ] && [ -f "$meta" ] || return 1
   [ "$(fm_dod_meta_value "$meta" pr)" = "$url" ] || return 1
-  if fm_dod_forge_head_is_named_head "$mode" && [ -n "$(fm_dod_meta_value "$meta" pr_head)" ]; then
+  if fm_dod_forge_head_is_named_head "$mode" && head=$(fm_dod_meta_value "$meta" pr_head) && [ -n "$head" ]; then
+    printf '%s\n' "$head"
     return 0
   fi
   ( fm_pr_url_parse "$url" \
@@ -1188,30 +1189,22 @@ fm_dod_named_head_reachable_outside_worktree() {  # <worktree> <project> <mode> 
   fm_dod_named_head_on_surviving_ref "$@"
 }
 
-# 0 when <line> is not a ship done: to gate, when the task's meta records
-# forge=external and fm_dod_accept_external_review_done accepts it, when it
-# names the task's recorded PR whose head the forge holds, when it names a
-# Gerrit change whose current patch set carries the worker copy's HEAD tree, or otherwise when its named
-# head - the worker copy's HEAD - is reachable outside that disposable copy. A
-# published-for-review report that names no Gerrit change is refused.
-# There is no free-text SHA scan: a SHA that happens to appear in the note is
-# not the named head. 1 when
-# the claim is refused; stdout then holds a one-line reason and no other
-# output. <state> <id> <meta> supply pr=,
-# pr_head=, and the merge-notified marker; <meta> may be a captured copy
-# (bin/fm-fleet-snapshot.sh), so the marker is read from <state>.
+# Read unfenced Required check declarations only from the active Firstmate
+# spec. Emit key<TAB>command for execution or the original lines for promotion.
+# Malformed declarations and duplicate keys fail the whole spec.
 fm_dod_required_checks() {
   local spec
   spec=$(fm_brief_active_spec "$1") || return 1
-  awk '
+  awk -v format="${2:-tsv}" '
     /^Required check:/ {
       line = $0
       if (!match(line, /^Required check: [A-Za-z0-9._-]+: /)) { bad = line; next }
       key = substr(line, 17, RLENGTH - 18)
       command = substr(line, RLENGTH + 1)
+      sub(/(^|[[:space:]]+)\[basis: [^]]*\][[:space:]]*$/, "", command)
       if (command !~ /[^[:space:]]/ || (key in seen)) { bad = line; next }
       seen[key] = 1
-      rows[++count] = key "\t" command
+      rows[++count] = (format == "brief" ? line : key "\t" command)
     }
     END {
       if (bad != "") {
@@ -1287,6 +1280,18 @@ fm_dod_required_checks_met() {  # <kind> <state> <id> <worktree> [<delivered>]
   done <<<"$rows"
 }
 
+# 0 when <line> is not a ship done: to gate, when the task's meta records
+# forge=external and fm_dod_accept_external_review_done accepts it, when it
+# names the task's recorded PR whose head the forge holds, when it names a
+# Gerrit change whose current patch set carries the worker copy's HEAD tree, or otherwise when its named
+# head - the worker copy's HEAD - is reachable outside that disposable copy. A
+# published-for-review report that names no Gerrit change is refused.
+# There is no free-text SHA scan: a SHA that happens to appear in the note is
+# not the named head. 1 when
+# the claim is refused; stdout then holds a one-line reason and no other
+# output. <state> <id> <meta> supply pr=,
+# pr_head=, and the merge-notified marker; <meta> may be a captured copy
+# (bin/fm-fleet-snapshot.sh), so the marker is read from <state>.
 fm_dod_accept_ship_done() {  # <kind> <mode> <worktree> <project> <line> [<state> <id> <meta> [control-locked|meta-locked] [<pinned-meta-copy>]]
   local kind=$1 mode=$2 wt=$3 project=$4 line=$5 state=${6:-} id=${7:-} meta=${8:-} url sha gerrit captured='' delivered=''
   fm_dod_should_gate_ship_done "$kind" "$mode" "$line" || return 0
@@ -1298,18 +1303,17 @@ fm_dod_accept_ship_done() {  # <kind> <mode> <worktree> <project> <line> [<state
       return 1
     fi
   fi
-  if [ -n "$meta" ] && fm_dod_forge_head_is_named_head "$mode"; then
-    delivered=$(fm_dod_meta_value "$meta" pr_head)
+  local recorded=0
+  if url=$(fm_dod_pr_url_from_done_note "$(status_line_note "$line")") \
+    && delivered=$(fm_dod_recorded_pr_on_forge "$state" "$id" "$meta" "$mode" "$url"); then
+    recorded=1
   fi
   fm_dod_required_checks_met "$kind" "$state" "$id" "$wt" "$delivered" || return 1
   if [ -n "$meta" ] && [ "$(fm_dod_meta_value "$meta" forge)" = external ]; then
     fm_dod_accept_external_review_done "$wt" "$project" "$line" "$meta"
     return
   fi
-  if url=$(fm_dod_pr_url_from_done_note "$(status_line_note "$line")") \
-    && fm_dod_recorded_pr_on_forge "$state" "$id" "$meta" "$mode" "$url"; then
-    return 0
-  fi
+  [ "$recorded" = 0 ] || return 0
   if [ -z "$wt" ] || [ ! -d "$wt" ]; then
     printf '%s\n' "named head cannot be verified: worktree missing"
     return 1

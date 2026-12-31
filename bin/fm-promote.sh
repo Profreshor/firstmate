@@ -340,11 +340,8 @@ If these promotion steps were already completed before a relaunch, preserve the 
 6. Treat the scout-time Firstmate spec and any unmarked legacy \`# Task\` text as investigation context, not captain intent or current ship-time instructions.
 7. Everything else in your original instructions carries over unchanged: the status protocol; the instruction inbox and its acknowledgement; the escalation rules, including ask-user; and every safety rule, except where the current delivery contract below explicitly replaces scout-only delivery rules.
 EOF
-SHIP_CHECKS=$(fm_dod_required_checks "$SCOUT_BRIEF") || exit 1
-while IFS=$'\t' read -r key command; do
-  [ -n "$key" ] || continue
-  PROMOTION_SHIP_SPEC+=$'\n'"Required check: $key: $command"
-done <<<"$SHIP_CHECKS"
+SHIP_CHECKS=$(fm_dod_required_checks "$SCOUT_BRIEF" brief) || exit 1
+[ -z "$SHIP_CHECKS" ] || PROMOTION_SHIP_SPEC+=$'\n'"$SHIP_CHECKS"
 promote_delivery_contract() {
   cat <<EOF
 # Current delivery mode contract

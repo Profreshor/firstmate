@@ -136,7 +136,7 @@ test_bare_tasks_axi_fork_is_detected() {
 }
 
 test_wrapper_writes_through_to_home() {
-  local dir i
+  local dir i out
   dir=$(make_split wrapper-home)
   for i in 1 2; do
     wrapper_from_code "$dir" add "ship-$i" "ship $i" >/dev/null || fail "add ship-$i failed"
@@ -144,7 +144,11 @@ test_wrapper_writes_through_to_home() {
     wrapper_from_code "$dir" "done" "ship-$i" >/dev/null || fail "done ship-$i failed"
   done
   wrapper_from_code "$dir" add call-1 "captain call" >/dev/null || fail "add call-1 failed"
-  wrapper_from_code "$dir" hold call-1 --reason "awaiting the captain" --kind captain >/dev/null \
+  if out=$(wrapper_from_code "$dir" hold call-1 --reason "awaiting the captain" --kind captain 2>&1); then
+    fail "wrapper created a captain hold"
+  fi
+  assert_contains "$out" "fm-captain-hold.sh hold" "missing canonical command"
+  wrapper_from_code "$dir" hold call-1 --reason "waiting for supplier" --kind external >/dev/null \
     || fail "hold call-1 failed"
   printf 'RELATIVE-BODY-MARKER\n' > "$dir/code/body.md"
   wrapper_from_code "$dir" update call-1 --body-file body.md >/dev/null \

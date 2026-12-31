@@ -1006,35 +1006,32 @@ task_identity() {
   printf '%s' "$id"
 }
 
-# Write one `Captain hold <field>: <value>` line under the hold-set stamp,
-# replacing any earlier one; an empty value only removes it.
-write_hold_line() {  # <task-id> <shown-body> <origin|basis> <value>
-  local id=$1 body=$2 field=$3 value=$4 stamp rest new_body tmp
+write_hold_origin() {
+  local id=$1 body=$2 origin=$3 stamp rest new_body tmp
   body=$(decode_shown_value "$body") \
     || fail "could not decode the existing body for $id"
   stamp=$(printf '%s\n' "$body" | sed -n 1p)
   [ -n "$(body_hold_set_timestamp "$body")" ] \
-    || fail "task $id lost its hold-set stamp before its $field was recorded"
-  rest=$(printf '%s\n' "$body" | awk -v label="Captain hold $field: " '
+    || fail "task $id lost its hold-set stamp before its origin was recorded"
+  rest=$(printf '%s\n' "$body" | awk '
     NR == 1 { next }
-    !payload && index($0, label) == 1 { next }
+    !payload && /^Captain hold origin: / { next }
     NF && !/^Captain hold (basis|origin): / { payload = 1 }
     NF || started { started = 1; print }
   ')
-  new_body=$stamp
-  [ -z "$value" ] || new_body=$(printf '%s\nCaptain hold %s: %s' "$stamp" "$field" "$value")
+  new_body=$(printf '%s\nCaptain hold origin: %s' "$stamp" "$origin")
   if [ -n "$rest" ]; then
     new_body=$(printf '%s\n\n%s' "$new_body" "$rest")
   fi
-  tmp=$(umask 077; mktemp "${TMPDIR:-/tmp}/fm-captain-hold-$field.XXXXXX") \
-    || fail "cannot stage the hold $field"
+  tmp=$(umask 077; mktemp "${TMPDIR:-/tmp}/fm-captain-hold-origin.XXXXXX") \
+    || fail "cannot stage the hold origin"
   if ! printf '%s\n' "$new_body" > "$tmp"; then
     rm -f -- "$tmp"
-    fail "cannot stage the hold $field for $id"
+    fail "cannot stage the hold origin for $id"
   fi
   if ! tasks_axi update "$id" --body-file "$tmp" >/dev/null; then
     rm -f -- "$tmp"
-    printf 'fm-captain-hold: could not record the hold %s on %s\n' "$field" "$id" >&2
+    printf 'fm-captain-hold: could not record the hold origin on %s\n' "$id" >&2
     return 1
   fi
   rm -f -- "$tmp"
@@ -1300,10 +1297,15 @@ check_basis() {  # <basis> <captain-intent-text>; a basis that does not hold is 
     captain)
       case "$ref" in
         *[!A-Za-z0-9._-]*)
-          case "$(basis_text "$2")" in
-            *"$ref"*) ;;
-            *) fail "basis captain:$ref quotes words that are not in the brief's ## Captain's intent" ;;
-          esac ;;
+          if [ "${3:-}" = hold ]; then
+            REF="$ref" perl -ne '
+              chomp;
+              for (split /(?<=[.!?])\s+/) { exit 0 if $_ eq $ENV{REF} }
+              exit 1
+            ' <<<"$(basis_text "$2")" || fail "use --basis captain:<decision-id> or --basis 'captain:<complete sentence from the brief intent>'"
+          elif [[ "$(basis_text "$2")" != *"$ref"* ]]; then
+            fail "basis captain:$ref quotes words that are not in the brief's ## Captain's intent"
+          fi ;;
         *) load_captain_decision "$ref" \
           || fail "basis captain:$ref names no task in this home whose newest record is a captain decision" ;;
       esac ;;
@@ -1326,17 +1328,20 @@ check_hold_basis() {  # <task-id> <basis>
       esac ;;
     *)
       [ ! -f "$DATA/$1/brief.md" ] || intent=$(fm_brief_task_heading_body "$DATA/$1/brief.md" "## Captain's intent")
-      check_basis "$2" "$intent" ;;
+      check_basis "$2" "$intent" hold ;;
   esac
 }
 
 command_basis() {
-  local brief intent basis spec DECISION_RECORD=
+  local brief intent basis spec DECISION_RECORD= digest=
   case "${1:-}" in
     --fingerprint)
       [ "$#" -eq 3 ] || { usage >&2; exit 2; }
       check_basis "$3" ''
-      sha256_text "$2"$'\n'"$3"$'\n'"${DECISION_RECORD:-}"
+      if [ -n "$DECISION_RECORD" ]; then
+        digest=$(recorded_decision_digest "$DECISION_RECORD") || fail "missing captain decision digest"
+      fi
+      sha256_text "$2"$'\n'"$3"$'\n'"$digest"
       ;;
     --brief)
       [ "$#" -eq 2 ] || { usage >&2; exit 2; }
@@ -1503,7 +1508,7 @@ command_hold() {
   occurrence=$(( $(resolution_record_count "$(show_field "$show" body)") + 1 ))
   publish_parent_hold "$id" "$occurrence" needs-decision "$reason" "$until"
   if [ -n "$origin" ]; then
-    write_hold_line "$id" "$(show_field "$show" body)" origin "$origin" || exit $?
+    write_hold_origin "$id" "$(show_field "$show" body)" "$origin" || exit $?
   fi
   printf '%s\n' "$id"
 }

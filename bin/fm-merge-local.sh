@@ -205,6 +205,7 @@ if [ "$(fm_dod_local_done_head "$META")" != "$MERGE_HEAD" ] || ! local_head_matc
   echo "error: local done head or branch changed during approval check; refusing" >&2
   exit 1
 fi
+fm_dod_required_checks_met ship "$STATE" "$ID" "" "$MERGE_HEAD" >&2 || exit 1
 merge_status=0
 # Stage the fast-forward with Git's two-tree checkout, which preserves local
 # changes made since the clean-tree check and refuses obstructing files.

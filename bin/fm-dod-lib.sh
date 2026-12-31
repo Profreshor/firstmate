@@ -194,7 +194,7 @@ When something does stop you, name its real source in the status line.
 None of this loosens a security, destructive-action, credential, merge, or ask-user rule in this brief.
 EOF
   printf "A \`[basis: ...]\` marker on a spec line names what makes that line binding (\`%s/bin/fm-captain-hold.sh --help\` owns the classes); an unmarked line is firstmate's own build choice.\n" "$root"
-  printf "A line starting \`Required check: <key>:\` names a command whose execution is part of done: once the commit you deliver is checked out here, including any pipeline fix (\`no-mistakes axi sync\` brings those in), run \`%s/bin/fm-required-check.sh run %s <key>\`, because the done report is refused without a passing run at the delivered commit; never report a check you did not run.\n" "$root" "$task_id"
+  printf "A line in the active Firstmate spec starting \`Required check: <key>:\` names a command whose execution is part of done: once the commit you deliver is checked out here, including any pipeline fix (\`no-mistakes axi sync\` brings those in), run \`%s/bin/fm-required-check.sh run %s <key>\`, because the done report is refused without a passing run at the delivered commit; never report a check you did not run.\n" "$root" "$task_id"
 }
 
 # Return 0 when <mode> is one of the two publishing modes, whose Definition of
@@ -1200,15 +1200,10 @@ fm_dod_named_head_reachable_outside_worktree() {  # <worktree> <project> <mode> 
 # output. <state> <id> <meta> supply pr=,
 # pr_head=, and the merge-notified marker; <meta> may be a captured copy
 # (bin/fm-fleet-snapshot.sh), so the marker is read from <state>.
-# Print each `Required check: <key>: <command>` line of a brief as
-# <key><TAB><command>. Fenced examples do not count, and a promoted brief keeps
-# only the lines under its ship spec, because its scout-time spec is context.
-# 1, with the reason on stderr, for a malformed line or a repeated key.
-fm_dod_required_checks() {  # <brief>
+fm_dod_required_checks() {
+  local spec
+  spec=$(fm_brief_active_spec "$1") || return 1
   awk '
-    /^[[:space:]]*(```|~~~)/ { fenced = !fenced; next }
-    fenced { next }
-    /^# Current ship Firstmate spec$/ { count = 0; bad = ""; split("", seen); next }
     /^Required check:/ {
       line = $0
       if (!match(line, /^Required check: [A-Za-z0-9._-]+: /)) { bad = line; next }
@@ -1225,28 +1220,36 @@ fm_dod_required_checks() {  # <brief>
       }
       for (i = 1; i <= count; i++) print rows[i]
     }
-  ' "$1"
+  ' <<<"$spec"
 }
 
 # One required check's evidence. bin/fm-required-check.sh appends rows of
-# <key> <command-id> <passed|failed|waived> <commit> <epoch> <basis>, so the
+# <key> <command-id> <running|passed|failed|waived> <commit> <epoch> <basis> [<fingerprint>], so the
 # newest row for this exact command decides, and rewording the command in the
 # brief makes its earlier evidence stale. Prints the reason and returns 1 when
 # the check is not satisfied at <commit>.
 fm_dod_required_check_met() {  # <evidence-file> <key> <command> <commit>
-  local command_id result='' commit=''
+  local command_id result='' commit='' basis='' fingerprint='' current task_dir
   command_id=$(printf '%s' "$3" | git hash-object --stdin) || return 1
   if [ -f "$1" ]; then
-    IFS=$'\t' read -r result commit < <(awk -F '\t' -v key="$2" -v id="$command_id" '
-      $1 == key && $2 == id { row = $3 "\t" $4 }
+    IFS=$'\t' read -r result commit basis fingerprint < <(awk -F '\t' -v key="$2" -v id="$command_id" '
+      $1 == key && $2 == id { row = $3 "\t" $4 "\t" $6 "\t" $7 }
       END { if (row != "") print row }
     ' "$1") || true
   fi
   case "$result" in
-    waived) return 0 ;;
+    waived)
+      task_dir=${1%/*}
+      if [ "$commit" = "$4" ] && [ -n "$fingerprint" ] &&
+        current=$(FM_DATA_OVERRIDE="${task_dir%/*}" "${BASH_SOURCE[0]%/*}/fm-captain-hold.sh" basis --fingerprint "${task_dir##*/}" "$basis") &&
+        [ "$current" = "$fingerprint" ]; then
+        return 0
+      fi
+      printf '%s\n' "required check $2 waiver no longer applies to this delivery" ;;
     passed)
       [ "$commit" != "$4" ] || return 0
       printf '%s\n' "required check $2 passed at $commit, not at the delivered commit $4" ;;
+    running) printf '%s\n' "required check $2 has no completed result for its last attempt" ;;
     failed) printf '%s\n' "required check $2 failed when it last ran" ;;
     *) printf '%s\n' "required check $2 has no execution evidence" ;;
   esac
@@ -1255,8 +1258,7 @@ fm_dod_required_check_met() {  # <evidence-file> <key> <command> <commit>
 
 # 0 when every required check of a ship brief ran and passed at the delivered
 # commit: <delivered> when the forge's head is known to be the delivered one,
-# else the worker copy's HEAD. A brief that names none needs nothing. This
-# decides readiness, never a merge: a merge-time re-record skips it.
+# else the worker copy's HEAD. A brief that names none needs nothing.
 fm_dod_required_checks_met() {  # <kind> <state> <id> <worktree> [<delivered>]
   local data brief rows key command reason
   local commit=${5:-}
@@ -1269,6 +1271,10 @@ fm_dod_required_checks_met() {  # <kind> <state> <id> <worktree> [<delivered>]
     return 1
   fi
   [ -n "$rows" ] || return 0
+  if [ -z "$commit" ] && [ -z "$4" ]; then
+    printf '%s\n' "required checks cannot be verified: could not resolve the published head"
+    return 1
+  fi
   [ -n "$commit" ] || commit=$(git -C "$4" rev-parse --verify HEAD 2>/dev/null) || {
     printf '%s\n' "required checks cannot be verified: the worker copy has no readable HEAD"
     return 1
@@ -1292,12 +1298,10 @@ fm_dod_accept_ship_done() {  # <kind> <mode> <worktree> <project> <line> [<state
       return 1
     fi
   fi
-  if [ "${9:-}" != control-locked ]; then
-    if [ -n "$meta" ] && fm_dod_forge_head_is_named_head "$mode"; then
-      delivered=$(fm_dod_meta_value "$meta" pr_head)
-    fi
-    fm_dod_required_checks_met "$kind" "$state" "$id" "$wt" "$delivered" || return 1
+  if [ -n "$meta" ] && fm_dod_forge_head_is_named_head "$mode"; then
+    delivered=$(fm_dod_meta_value "$meta" pr_head)
   fi
+  fm_dod_required_checks_met "$kind" "$state" "$id" "$wt" "$delivered" || return 1
   if [ -n "$meta" ] && [ "$(fm_dod_meta_value "$meta" forge)" = external ]; then
     fm_dod_accept_external_review_done "$wt" "$project" "$line" "$meta"
     return

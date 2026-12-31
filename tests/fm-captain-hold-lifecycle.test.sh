@@ -332,7 +332,7 @@ SH
   PATH="$fb:$PATH" REAL_TASKS_AXI="$TASKS_AXI_BIN" \
     FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" \
     FM_DATA_OVERRIDE="$home/data" FM_CONFIG_OVERRIDE="$home/config" \
-    "$ROOT/bin/fm-captain-hold.sh" hold "$id" --reason "captain must decide" >/dev/null \
+    "$ROOT/bin/fm-captain-hold.sh" hold "$id" --basis owned:product --reason "captain must decide" >/dev/null \
     || fail "holding on a beads-configured home failed without a markdown backlog"
   assert_grep "hold $id" "$log" \
     "the captain-hold mutation never reached the configured backend"
@@ -371,7 +371,7 @@ test_hold_creates_a_captain_row_when_beads_requires_due_without_custom_type() {
     fail "bd accepted --type captain; the fixture still has a types.custom captain registration"
   fi
   id=fm-fresh-captain-call
-  run_captain "$home" hold "$id" --title "Choose the sample route" \
+  run_captain "$home" hold "$id" --basis owned:product --title "Choose the sample route" \
     --reason "captain must decide" --repo sample >/dev/null \
     || fail "hold could not create a captain row under due.required without types.custom"
   show=$(tasks_in "$home" show "$id") || fail "the created captain row is missing"
@@ -463,17 +463,17 @@ EOF
     fail "completion accepted an inventory entry that names no task"
   fi
 
-  run_captain "$home" hold sample-route-call \
+  run_captain "$home" hold sample-route-call --basis owned:product \
     --title "Choose route: north, south" --reason "captain route and access choices pending" \
     --repo sample --origin "$id" >/dev/null \
     || fail "could not register the captain-held task"
-  run_captain "$home" hold sample-route-call \
+  run_captain "$home" hold sample-route-call --basis owned:product \
     --title "Choose route: north, south" --reason "captain route and access choices pending" \
     --repo sample >/dev/null \
     || fail "idempotent hold retry failed"
   [ "$(grep -cE "^- \[ \] sample-route-call -" "$home/data/backlog.md")" = 1 ] \
     || fail "idempotent retry duplicated the captain-held task"
-  if run_captain "$home" hold sample-route-call --title "A different title" \
+  if run_captain "$home" hold sample-route-call --basis owned:product --title "A different title" \
     --reason "captain route and access choices pending" > "$home/title.out" 2> "$home/title.err"; then
     fail "hold accepted a changed title on an existing task"
   fi
@@ -533,7 +533,7 @@ test_answer_records_and_closes() {
   write_origin_meta "$home" "$id"
   printf 'done: report complete\n' > "$home/state/$id.status"
   printf '# Guard review\n\nOne captain choice remains.\n' > "$home/data/$id/report.md"
-  run_captain "$home" hold sample-guard-call \
+  run_captain "$home" hold sample-guard-call --basis owned:product \
     --title "Choose the guard option" --reason "captain guard choice pending" --repo sample >/dev/null \
     || fail "could not register the captain-held task"
   run_captain "$home" complete "$id" sample-guard-call >/dev/null \
@@ -613,7 +613,7 @@ test_answer_words_are_opt_in() {
       touch "$home/config/hold-pr-settle" "$home/config/park-on-review" "$home/config/auto-land"
     fi
     for path in direct bare labelled blank free-text release; do
-      run_captain "$home" hold "sample-$path" --title "Choose the start state" \
+      run_captain "$home" hold "sample-$path" --basis owned:product --title "Choose the start state" \
         --reason "A: Off until checks pass. B: On now." --repo sample >/dev/null \
         || fail "could not register $settings $path call"
       answer=A label=''
@@ -672,7 +672,7 @@ test_option_answers_keep_their_displayed_words() {
   touch "$home/config/hold-answer-words"
   for shape in A b 7 '(c)' 'D.' 'e)' 'A ' ' b'; do
     n=$((n + 1))
-    run_captain "$home" hold "sample-option-$n" --title "Choose the start state" \
+    run_captain "$home" hold "sample-option-$n" --basis owned:product --title "Choose the start state" \
       --reason "Should the feature start enabled? A: Off until checks pass. B: On now." \
       --repo sample >/dev/null || fail "could not register option call $n"
     rc=0
@@ -766,7 +766,7 @@ EOF
   tasks_in "$home" add sample-widget "Ship the sample widget" --kind ship --repo sample \
     --body-file "$home/widget-body.txt" >/dev/null \
     || fail "could not create the held work item"
-  FM_CAPTAIN_HOLD_NOW=2026-06-01T12:00:00Z run_captain "$home" hold sample-widget \
+  FM_CAPTAIN_HOLD_NOW=2026-06-01T12:00:00Z run_captain "$home" hold sample-widget --basis owned:product \
     --reason "captain go needed before shipping" >/dev/null \
     || fail "could not hold the work item for the captain"
   printf 'Not urgent; ship it as planned.\n' > "$home/go.txt"
@@ -796,7 +796,7 @@ EOF
 
   tasks_in "$home" add sample-empty-label-widget "Ship without a display label" \
     --kind ship --repo sample >/dev/null
-  run_captain "$home" hold sample-empty-label-widget --reason "captain go needed" >/dev/null
+  run_captain "$home" hold sample-empty-label-widget --basis owned:product --reason "captain go needed" >/dev/null
   out=$(printf 'sample-empty-label-widget\tgo\t\trelease\n' \
     | run_captain "$home" answers --source "empty-label release fixture") \
     || fail "an empty answer label shifted the release close mode"
@@ -809,7 +809,7 @@ EOF
     "an empty-label release recorded the wrong close mode"
 
   # A NEW captain gate on the same task later takes a NEW answer.
-  FM_CAPTAIN_HOLD_NOW=2026-07-14T12:00:00Z run_captain "$home" hold sample-widget \
+  FM_CAPTAIN_HOLD_NOW=2026-07-14T12:00:00Z run_captain "$home" hold sample-widget --basis owned:product \
     --reason "captain pricing call needed" >/dev/null \
     || fail "could not re-hold the released work item"
   snap=$(PATH="$home/fakebin:$PATH" FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" \
@@ -851,7 +851,7 @@ test_release_is_attended_only() {
   home=$(make_home release-attended)
   tasks_in "$home" add sample-widget "Ship the sample widget" --kind ship --repo sample >/dev/null \
     || fail "could not create the held work item"
-  run_captain "$home" hold sample-widget --reason "captain go needed before shipping" >/dev/null \
+  run_captain "$home" hold sample-widget --basis owned:product --reason "captain go needed before shipping" >/dev/null \
     || fail "could not hold the work item for the captain"
   printf 'Not urgent; ship it as planned.\n' > "$home/go.txt"
   FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" "$ROOT/bin/fm-afk-contract.sh" enter \
@@ -874,7 +874,7 @@ test_release_is_attended_only() {
   show=$(tasks_in "$home" show sample-widget --full)
   assert_contains "$show" "held: yes" "the intake lifted the hold while away"
 
-  run_captain "$home" hold sample-question --title "Pick the widget colour" \
+  run_captain "$home" hold sample-question --basis owned:product --title "Pick the widget colour" \
     --reason "captain must pick the colour" --repo sample >/dev/null \
     || fail "could not hold the question for the captain"
   printf 'Blue.\n' > "$home/blue.txt"
@@ -899,7 +899,7 @@ test_release_is_attended_only() {
   assert_contains "$show" "held: no" "an attended release kept the hold"
   assert_contains "$show" "Resolution mode: released" "an attended release recorded no release"
 
-  run_captain "$home" hold sample-widget --reason "second captain go needed" >/dev/null \
+  run_captain "$home" hold sample-widget --basis owned:product --reason "second captain go needed" >/dev/null \
     || fail "could not re-hold the released work item"
   printf 'quiet\n%s\n' "$(date +%s)" > "$home/state/.afk"
   FM_AFK_MODE=quiet FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" \
@@ -921,7 +921,7 @@ test_release_rechecks_away_after_waiting_on_task_lock() {
   home=$(make_home release-race)
   tasks_in "$home" add sample-widget "Ship the sample widget" --kind ship --repo sample >/dev/null \
     || fail "could not create the held work item"
-  run_captain "$home" hold sample-widget --reason "captain go needed before shipping" >/dev/null \
+  run_captain "$home" hold sample-widget --basis owned:product --reason "captain go needed before shipping" >/dev/null \
     || fail "could not hold the work item for the captain"
   printf 'Ship it.\n' > "$home/go-race.txt"
 
@@ -978,7 +978,7 @@ exec "$REAL_TASKS_AXI" "$@"
 EOF
   chmod +x "$home/fakebin/tasks-axi"
 
-  FM_CAPTAIN_HOLD_NOW=2026-07-14T12:00:00Z run_captain "$home" hold sample-old-call \
+  FM_CAPTAIN_HOLD_NOW=2026-07-14T12:00:00Z run_captain "$home" hold sample-old-call --basis owned:product \
     --reason "captain route choice pending" >/dev/null \
     || fail "hold was published before its hold-set stamp"
   assert_present "$home/hold-observed-after-stamp" \
@@ -988,7 +988,7 @@ EOF
   assert_contains "$show" "Captain hold set: 2026-07-14T12:00:00Z" \
     "the visible captain hold lost its timestamp"
 
-  if FM_CAPTAIN_HOLD_NOW=2026-07-14T12:00:00Z run_captain "$home" hold sample-stamp-failure \
+  if FM_CAPTAIN_HOLD_NOW=2026-07-14T12:00:00Z run_captain "$home" hold sample-stamp-failure --basis owned:product \
     --reason "captain route choice pending" > "$home/stamp-failure.out" 2> "$home/stamp-failure.err"; then
     fail "hold succeeded after its timestamp update failed"
   fi
@@ -1009,7 +1009,7 @@ test_interrupted_answer_preserves_hold_age() {
 
 ## Done
 EOF
-  FM_CAPTAIN_HOLD_NOW=2026-07-14T12:00:00Z run_captain "$home" hold sample-interrupted-call \
+  FM_CAPTAIN_HOLD_NOW=2026-07-14T12:00:00Z run_captain "$home" hold sample-interrupted-call --basis owned:product \
     --reason "captain route choice pending" >/dev/null \
     || fail "could not hold the interrupted-answer fixture"
   printf 'Not urgent in the historical answer.\n' > "$home/interrupted-answer.txt"
@@ -1084,19 +1084,19 @@ test_deferral_leaves_captains_call_until_due() {
 
 ## Done
 EOF
-  FM_CAPTAIN_HOLD_NOW=2026-07-14T12:00:00Z run_captain "$home" hold sample-existing-call \
+  FM_CAPTAIN_HOLD_NOW=2026-07-14T12:00:00Z run_captain "$home" hold sample-existing-call --basis owned:product \
     --reason "captain choice on existing work" >/dev/null \
     || fail "could not hold the existing task"
-  FM_CAPTAIN_HOLD_NOW=2026-07-20T12:00:00Z run_captain "$home" hold sample-existing-call \
+  FM_CAPTAIN_HOLD_NOW=2026-07-20T12:00:00Z run_captain "$home" hold sample-existing-call --basis owned:product \
     --reason "captain choice on existing work" >/dev/null \
     || fail "could not repeat the existing task hold"
-  run_captain "$home" hold sample-later-call --title "Revisit the sample plan" \
+  run_captain "$home" hold sample-later-call --basis owned:product --title "Revisit the sample plan" \
     --reason "captain deferred revisit later" --repo sample --until 2026-08-01 >/dev/null \
     || fail "could not register the deferred captain call"
-  run_captain "$home" hold sample-now-call --title "Decide the sample cut" \
+  run_captain "$home" hold sample-now-call --basis owned:product --title "Decide the sample cut" \
     --reason "captain cut choice pending" --repo sample >/dev/null \
     || fail "could not register the live captain call"
-  if run_captain "$home" hold sample-bad-date --title "Bad date" \
+  if run_captain "$home" hold sample-bad-date --basis owned:product --title "Bad date" \
     --reason "captain choice" --until 2026-8-1 > "$home/bad-date.out" 2> "$home/bad-date.err"; then
     fail "hold accepted a malformed --until date"
   fi
@@ -1159,7 +1159,7 @@ test_out_of_band_close_is_recordable() {
   write_origin_meta "$home" "$id"
   printf 'done: report complete\n' > "$home/state/$id.status"
   printf '# Sample full run review\n\nOne captain choice remains.\n' > "$home/data/$id/report.md"
-  run_captain "$home" hold sample-submission-call --title "Choose the sample submission" \
+  run_captain "$home" hold sample-submission-call --basis owned:product --title "Choose the sample submission" \
     --reason "captain submission choice pending" --repo sample --origin "$id" >/dev/null \
     || fail "could not register the captain-held task"
   run_captain "$home" complete "$id" sample-submission-call >/dev/null \
@@ -1228,7 +1228,7 @@ test_visual_review_uses_shared_completion_owner() {
 
   mkdir -p "$home/.lavish"
   printf '<html><body>Synthetic sample board</body></html>\n' > "$home/.lavish/sample-board.html"
-  run_captain "$home" hold sample-layout-call --title "Choose the sample layout" \
+  run_captain "$home" hold sample-layout-call --basis owned:product --title "Choose the sample layout" \
     --reason "captain layout choice pending" --repo sample --origin "$id" >/dev/null \
     || fail "post-teardown visual review could not use the shared hold owner"
   run_captain "$home" complete "$id" sample-layout-call >/dev/null \
@@ -1291,7 +1291,7 @@ test_completion_replaces_a_pair_recorded_after_pr() {
   tasks_in "$home" add "$id" "Review a legacy sample change" --kind scout --repo sample --start >/dev/null
   write_origin_meta "$home" "$id"
   for out in old-call new-call; do
-    run_captain "$home" hold "$out" --title "Call $out" --reason "Choose" --origin "$id" >/dev/null \
+    run_captain "$home" hold "$out" --basis owned:product --title "Call $out" --reason "Choose" --origin "$id" >/dev/null \
       || fail "could not create $out"
   done
   meta="$home/state/$id.meta"
@@ -1378,7 +1378,7 @@ EOF
   write_origin_meta "$mate" "$origin"
   printf 'done: report and visual review complete\n' > "$mate/state/$origin.status"
   printf '# Sample secondmate review\n\nOne captain choice remains.\n' > "$mate/data/$origin/report.md"
-  run_captain "$mate" hold sample-release-call --title "Choose the sample release" \
+  run_captain "$mate" hold sample-release-call --basis owned:product --title "Choose the sample release" \
     --reason "captain release choice pending" --repo sample --origin "$origin" >/dev/null \
     || fail "secondmate-owned hold creation failed"
   run_captain "$mate" complete "$origin" sample-release-call >/dev/null \
@@ -1435,12 +1435,12 @@ EOF
   tasks_in "$mate" add quoted-record-call "Choose quoted record handling" --kind ship --repo sample \
     --body 'Documentation quote: Resolution recorded by fm-captain-hold.' >/dev/null \
     || fail "could not create quoted-record captain call"
-  run_captain "$mate" hold quoted-record-call --reason "quoted record choice pending" \
+  run_captain "$mate" hold quoted-record-call --basis owned:product --reason "quoted record choice pending" \
     --origin quoted-origin >/dev/null || fail "quoted-record hold failed"
   assert_grep 'needs-decision [key=captain-hold-quoted-record-call-1]: captain hold quoted-record-call: quoted record choice pending' \
     <(sed -E 's/ \[at=[0-9]+\]//' "$channel") "body prose was incorrectly counted as a resolution record"
 
-  run_captain "$mate" hold dated-call --title "Choose the dated release" \
+  run_captain "$mate" hold dated-call --basis owned:product --title "Choose the dated release" \
     --reason "dated choice pending" --repo sample --until 2099-01-01 >/dev/null \
     || fail "dated mate hold failed"
   assert_grep 'needs-decision [key=captain-hold-dated-call-1] [until=2099-01-01]: captain hold dated-call: dated choice pending' \
@@ -1448,24 +1448,24 @@ EOF
   # Re-holding A -> B -> A keeps one key, and the parent fold reads that key's
   # latest line, so the final A must reach the channel; an exact retry of the
   # latest state stays suppressed.
-  run_captain "$mate" hold dated-call --reason "dated choice pending" --until 2099-02-01 >/dev/null \
+  run_captain "$mate" hold dated-call --basis owned:product --reason "dated choice pending" --until 2099-02-01 >/dev/null \
     || fail "re-dated mate hold failed"
-  run_captain "$mate" hold dated-call --reason "dated choice pending" --until 2099-01-01 >/dev/null \
+  run_captain "$mate" hold dated-call --basis owned:product --reason "dated choice pending" --until 2099-01-01 >/dev/null \
     || fail "restored-date mate hold failed"
   assert_equals 'needs-decision [key=captain-hold-dated-call-1] [until=2099-01-01]: captain hold dated-call: dated choice pending' \
     "$(grep -F 'captain-hold-dated-call-1' "$channel" | tail -n 1 | sed -E 's/ \[at=[0-9]+\]//')" \
     "a hold restored to an earlier date did not reach the parent channel"
-  run_captain "$mate" hold dated-call --reason "dated choice pending" --until 2099-01-01 >/dev/null \
+  run_captain "$mate" hold dated-call --basis owned:product --reason "dated choice pending" --until 2099-01-01 >/dev/null \
     || fail "retried dated mate hold failed"
   assert_equals 3 "$(grep -c 'captain-hold-dated-call-1' "$channel")" \
     "an exact retry of the latest hold state duplicated the parent line: $(cat "$channel")"
 
-  run_captain "$mate" hold mate-call --title "Choose the mate release" \
+  run_captain "$mate" hold mate-call --basis owned:product --title "Choose the mate release" \
     --reason "release choice pending" --repo sample >/dev/null \
     || fail "mate hold failed"
   assert_grep 'needs-decision [key=captain-hold-mate-call-1]: captain hold mate-call: release choice pending' \
     <(sed -E 's/ \[at=[0-9]+\]//' "$channel") "the mate's hold did not reach the parent channel"
-  run_captain "$mate" hold mate-call --reason "release choice pending" >/dev/null \
+  run_captain "$mate" hold mate-call --basis owned:product --reason "release choice pending" >/dev/null \
     || fail "repeated mate hold failed"
   [ "$(grep -c 'captain-hold-mate-call-1' "$channel")" = 1 ] \
     || fail "a repeated hold duplicated the parent decision: $(cat "$channel")"
@@ -1476,7 +1476,7 @@ EOF
   assert_grep 'resolved [key=captain-hold-mate-call-1]: captain hold mate-call: released' \
     <(sed -E 's/ \[at=[0-9]+\]//' "$channel") "the released answer did not close the parent decision"
 
-  run_captain "$mate" hold mate-call --reason "second release choice" >/dev/null \
+  run_captain "$mate" hold mate-call --basis owned:product --reason "second release choice" >/dev/null \
     || fail "re-hold after release failed"
   assert_grep 'needs-decision [key=captain-hold-mate-call-2]: captain hold mate-call: second release choice' \
     <(sed -E 's/ \[at=[0-9]+\]//' "$channel") "a re-held task did not open a distinct parent decision"
@@ -1492,7 +1492,7 @@ EOF
   [ "$(grep -c 'captain-hold-mate-call' "$channel")" = 4 ] \
     || fail "unexpected parent channel contents: $(cat "$channel")"
 
-  run_captain "$mate" hold batch-call --title "Choose the batch release" \
+  run_captain "$mate" hold batch-call --basis owned:product --title "Choose the batch release" \
     --reason "batch choice pending" --repo sample >/dev/null \
     || fail "batch hold failed"
   mv "$channel" "$channel.saved"
@@ -1510,7 +1510,7 @@ EOF
   [ "$(grep -c 'resolved \[key=captain-hold-batch-call-1\]' "$channel")" = 1 ] \
     || fail "batch retry did not restore exactly one parent resolution: $(cat "$channel")"
 
-  run_captain "$parent" hold main-call --title "Choose the main release" \
+  run_captain "$parent" hold main-call --basis owned:product --title "Choose the main release" \
     --reason "main choice pending" --repo sample >/dev/null || fail "main hold failed"
   [ ! -e "$parent/state/parent-replies.status" ] || fail "a main home wrote a parent reply"
   assert_no_grep 'captain-hold-main-call' "$channel" "a main home's hold leaked onto a mate channel"
@@ -1529,7 +1529,7 @@ test_secondmate_reconcile_publishes_before_request_retirement() {
 
   tasks_in "$mate" add reconcile-channel-call "Verify the mate call" --kind ship --repo sample >/dev/null \
     || fail "could not create the reconcile channel call"
-  run_captain "$mate" hold reconcile-channel-call --reason "verify current release state" >/dev/null \
+  run_captain "$mate" hold reconcile-channel-call --basis owned:product --reason "verify current release state" >/dev/null \
     || fail "could not hold the reconcile channel call"
   request_reconciles "$mate" reconcile-board reconcile-channel-call \
     || fail "could not request the channel reconciliation"
@@ -1563,7 +1563,7 @@ test_secondmate_reconcile_publishes_before_request_retirement() {
     || fail "the reconciliation retry duplicated or changed its parent resolution: $(cat "$channel")"
   tasks_in "$mate" add answer-channel-call "Answer the mate call" --kind ship --repo sample >/dev/null \
     || fail "could not create the normal-answer channel call"
-  run_captain "$mate" hold answer-channel-call --reason "captain answer needed" >/dev/null \
+  run_captain "$mate" hold answer-channel-call --basis owned:product --reason "captain answer needed" >/dev/null \
     || fail "could not hold the normal-answer channel call"
   request_reconciles "$mate" reconcile-board answer-channel-call \
     || fail "could not create the normal-answer retry trigger"
@@ -1606,27 +1606,27 @@ test_bound_channel_answers_close_at_answer_time() {
   write_origin_meta "$home" "$id"
   printf 'done: proposal deck ready for the captain\n' > "$home/state/$id.status"
   printf '# Sample eval proposal\n\nThree captain choices remain.\n' > "$home/data/$id/report.md"
-  run_captain "$home" hold sample-membership-call --title "Captain call: membership" \
+  run_captain "$home" hold sample-membership-call --basis owned:product --title "Captain call: membership" \
     --reason "captain membership choice pending" --repo sample --origin "$id" >/dev/null
-  run_captain "$home" hold sample-headline-call --title "Captain call: headline" \
+  run_captain "$home" hold sample-headline-call --basis owned:product --title "Captain call: headline" \
     --reason "captain headline choice pending" --repo sample --origin "$id" >/dev/null
-  run_captain "$home" hold sample-forged-call --title "Captain call: forged" \
+  run_captain "$home" hold sample-forged-call --basis owned:product --title "Captain call: forged" \
     --reason "captain forged choice pending" --repo sample --origin "$id" >/dev/null
-  run_captain "$home" hold sample-invalid-close-call --title "Captain call: invalid close" \
+  run_captain "$home" hold sample-invalid-close-call --basis owned:product --title "Captain call: invalid close" \
     --reason "captain close mode validation pending" --repo sample --origin "$id" >/dev/null
-  run_captain "$home" hold sample-source-reconcile --title "Captain call: reconcile" \
+  run_captain "$home" hold sample-source-reconcile --basis owned:product --title "Captain call: reconcile" \
     --reason "captain re-check pending" --repo sample --origin "$id" >/dev/null
-  run_captain "$home" hold sample-bare-reconcile --title "Captain call: bare reconcile" \
+  run_captain "$home" hold sample-bare-reconcile --basis owned:product --title "Captain call: bare reconcile" \
     --reason "captain bare re-check pending" --repo sample --origin "$id" >/dev/null
-  run_captain "$home" hold sample-old-shape --title "Captain call: old board shape" \
+  run_captain "$home" hold sample-old-shape --basis owned:product --title "Captain call: old board shape" \
     --reason "captain old board pending" --repo sample --origin "$id" >/dev/null
-  run_captain "$home" hold sample-old-reconcile --title "Captain call: old bare reconcile" \
+  run_captain "$home" hold sample-old-reconcile --basis owned:product --title "Captain call: old bare reconcile" \
     --reason "captain old bare reconcile pending" --repo sample --origin "$id" >/dev/null
-  run_captain "$home" hold sample-old-reconcile-note --title "Captain call: old annotated reconcile" \
+  run_captain "$home" hold sample-old-reconcile-note --basis owned:product --title "Captain call: old annotated reconcile" \
     --reason "captain old annotated reconcile pending" --repo sample --origin "$id" >/dev/null
   tasks_in "$home" add sample-gated-work "Gated sample work" --kind ship --repo sample \
     --body 'Gated work plan.' >/dev/null
-  run_captain "$home" hold sample-gated-work --reason "captain go needed" >/dev/null
+  run_captain "$home" hold sample-gated-work --basis owned:product --reason "captain go needed" >/dev/null
   run_captain "$home" complete "$id" \
     sample-membership-call sample-headline-call sample-forged-call sample-invalid-close-call \
     sample-source-reconcile sample-bare-reconcile sample-old-shape sample-old-reconcile \
@@ -1805,9 +1805,9 @@ test_reconcile_never_closes_through_the_keyed_answer_intake() {
     || fail "could not create the reconcile call"
   tasks_in "$home" add sample-reconcile-gated "Gated work" --repo sample >/dev/null \
     || fail "could not create the gated work item"
-  run_captain "$home" hold sample-reconcile-call --reason "is this still current?" >/dev/null \
+  run_captain "$home" hold sample-reconcile-call --basis owned:product --reason "is this still current?" >/dev/null \
     || fail "could not hold the reconcile call"
-  run_captain "$home" hold sample-reconcile-gated --reason "waiting on the captain" >/dev/null \
+  run_captain "$home" hold sample-reconcile-gated --basis owned:product --reason "waiting on the captain" >/dev/null \
     || fail "could not hold the gated work item"
 
   set +e
@@ -1859,7 +1859,7 @@ test_normal_answers_retire_pending_reconcile_requests() {
   home=$(make_home reconcile-normal-answer)
   for id in sample-direct-close sample-direct-release sample-keyed-close; do
     tasks_in "$home" add "$id" "Captain call $id" --repo sample >/dev/null
-    run_captain "$home" hold "$id" --reason "waiting for the captain" >/dev/null
+    run_captain "$home" hold "$id" --basis owned:product --reason "waiting for the captain" >/dev/null
   done
   request_reconciles "$home" board-src sample-direct-close sample-direct-release sample-keyed-close \
     || fail "could not create reconcile requests before normal answers"
@@ -1898,9 +1898,9 @@ test_reconcile_closes_with_evidence_or_keeps_the_call_open() {
   tasks_in "$home" add sample-moot-call "Captain call: ship 0.1.37?" --repo sample >/dev/null
   tasks_in "$home" add sample-active-call "Captain call: which admission order?" --repo sample >/dev/null
   tasks_in "$home" add sample-mode-call "Captain call: verify replay mode?" --repo sample >/dev/null
-  run_captain "$home" hold sample-moot-call --reason "ship 0.1.37?" >/dev/null
-  run_captain "$home" hold sample-active-call --reason "which admission order?" >/dev/null
-  run_captain "$home" hold sample-mode-call --reason "verify replay mode?" >/dev/null
+  run_captain "$home" hold sample-moot-call --basis owned:product --reason "ship 0.1.37?" >/dev/null
+  run_captain "$home" hold sample-active-call --basis owned:product --reason "which admission order?" >/dev/null
+  run_captain "$home" hold sample-mode-call --basis owned:product --reason "verify replay mode?" >/dev/null
   printf '0.1.38 was published on 2026-09-05, so the 0.1.37 question is moot.\n' > "$home/evidence.txt"
   printf 'Still open: nothing has shipped and the choice is unchanged.\n' > "$home/note.txt"
 
@@ -2006,11 +2006,11 @@ test_reconcile_outcomes_retry_partial_failures_once() {
   tasks_in "$home" add sample-reconcile-retire-retry "Retire retry" --repo sample >/dev/null
   tasks_in "$home" add sample-reconcile-close-retire "Close retire" --repo sample >/dev/null
   tasks_in "$home" add sample-answer-retire "Answer retire" --repo sample >/dev/null
-  run_captain "$home" hold sample-reconcile-close-retry --reason "verify close" >/dev/null
-  run_captain "$home" hold sample-reconcile-note-retry --reason "verify note" >/dev/null
-  run_captain "$home" hold sample-reconcile-retire-retry --reason "verify retire" >/dev/null
-  run_captain "$home" hold sample-reconcile-close-retire --reason "verify close retirement" >/dev/null
-  run_captain "$home" hold sample-answer-retire --reason "verify answer retirement" >/dev/null
+  run_captain "$home" hold sample-reconcile-close-retry --basis owned:product --reason "verify close" >/dev/null
+  run_captain "$home" hold sample-reconcile-note-retry --basis owned:product --reason "verify note" >/dev/null
+  run_captain "$home" hold sample-reconcile-retire-retry --basis owned:product --reason "verify retire" >/dev/null
+  run_captain "$home" hold sample-reconcile-close-retire --basis owned:product --reason "verify close retirement" >/dev/null
+  run_captain "$home" hold sample-answer-retire --basis owned:product --reason "verify answer retirement" >/dev/null
   request_reconciles "$home" board-src sample-reconcile-close-retry sample-reconcile-note-retry \
     sample-reconcile-retire-retry sample-reconcile-close-retire sample-answer-retire \
     || fail "could not create partial-retry requests"
@@ -2131,7 +2131,7 @@ test_unbound_source_closes_no_hold() {
   write_origin_meta "$home" "$id"
   printf 'done: deck ready\n' > "$home/state/$id.status"
   printf '# Unbound review\n\nOne captain choice remains.\n' > "$home/data/$id/report.md"
-  run_captain "$home" hold sample-only-call --title "Captain call: only choice" \
+  run_captain "$home" hold sample-only-call --basis owned:product --title "Captain call: only choice" \
     --reason "captain only choice pending" --repo sample --origin "$id" >/dev/null \
     || fail "could not register the unbound call"
 
@@ -2177,11 +2177,11 @@ test_legacy_identities_keep_working() {
 
   hold=$(run_shim "$home" id "$id" pick-one)
   [ "$hold" = "$id-decision-pick-one" ] || fail "the shim identity was not deterministic: $hold"
-  out=$(run_shim "$home" hold "$id" pick-one \
+  out=$(run_shim "$home" hold "$id" pick-one --basis owned:product \
     --title "Pick one" --reason "captain choice pending" --repo sample) \
     || fail "the shim hold path failed"
   [ "$out" = "$hold" ] || fail "the shim hold did not print the composed identity: $out"
-  run_shim "$home" hold "$id" keep-two \
+  run_shim "$home" hold "$id" keep-two --basis owned:product \
     --title "Keep two" --reason "captain second choice pending" --repo sample >/dev/null \
     || fail "the shim second hold failed"
   show=$(tasks_in "$home" show "$hold" --full)
@@ -2221,7 +2221,7 @@ test_legacy_identities_keep_working() {
   show=$(tasks_in "$home" show sample-legacy-work --full)
   assert_contains "$show" "blocked: no" "the shim resolve did not release the routed work"
 
-  old_hold=$(run_shim "$home" hold "$id" old-route \
+  old_hold=$(run_shim "$home" hold "$id" old-route --basis owned:product \
     --title "Old routed choice" --reason "captain old route pending" --repo sample)
   tasks_in "$home" add sample-old-routed-work "Apply the old routed choice" \
     --kind ship --repo sample --blocked-by "$old_hold" >/dev/null
@@ -2252,7 +2252,7 @@ test_legacy_identities_keep_working() {
 
   # A concrete-origin binding (a pre-collapse record) makes short channel keys
   # resolve through the composed identity.
-  run_shim "$home" hold "$id" third-choice \
+  run_shim "$home" hold "$id" third-choice --basis owned:product \
     --title "Third choice" --reason "captain third choice pending" --repo sample >/dev/null
   run_shim "$home" bind legacy-src "$id" >/dev/null || fail "the shim bind path failed"
   [ "$(run_captain "$home" binding legacy-src)" = "$id" ] \
@@ -2264,7 +2264,7 @@ test_legacy_identities_keep_working() {
   show=$(tasks_in "$home" show "$id-decision-third-choice" --full)
   assert_contains "$show" "state: done" "the legacy-keyed answer did not close its row"
 
-  run_shim "$home" hold "$id" fourth-choice \
+  run_shim "$home" hold "$id" fourth-choice --basis owned:product \
     --title "Fourth choice" --reason "captain fourth choice pending" --repo sample >/dev/null
   legacy_text=$(printf 'Captain answered this decision through legacy replay.\nDecision key: fourth-choice\nAnswer: option c\n')
   if command -v shasum >/dev/null 2>&1; then
@@ -2303,7 +2303,7 @@ test_board_answer_reaches_the_keyed_answer_intake() {
   sid=lavish-b0a4d0000000f1e2
   fm_test_track_procevent_home "$home" "$home/procevent-claims"
 
-  run_captain "$home" hold sample-board-call --title "Choose the sample board route" \
+  run_captain "$home" hold sample-board-call --basis owned:product --title "Choose the sample board route" \
     --reason "captain board route choice pending" --repo sample >/dev/null \
     || fail "could not register the board call"
 
@@ -2358,13 +2358,13 @@ test_chat_channel_feeds_the_same_keyed_answer_intake() {
   write_origin_meta "$home" "$id" ship
   printf 'needs-decision [key=chat-choice]: pick option A or option B\n' > "$home/state/$id.status"
   printf '# Chat review\n\nTwo captain choices remain.\n' > "$home/data/$id/report.md"
-  run_shim "$home" hold "$id" chat-choice \
+  run_shim "$home" hold "$id" chat-choice --basis owned:product \
     --title "Choose the sample chat option" --reason "captain chat choice pending" --repo sample >/dev/null \
     || fail "could not register the legacy chat row"
-  run_captain "$home" hold sample-chat-followup --title "Choose the chat follow-up" \
+  run_captain "$home" hold sample-chat-followup --basis owned:product --title "Choose the chat follow-up" \
     --reason "captain follow-up choice pending" --repo sample >/dev/null \
     || fail "could not register the task-id chat call"
-  run_captain "$home" hold sample-chat-reconcile --title "Reconcile from chat" \
+  run_captain "$home" hold sample-chat-reconcile --basis owned:product --title "Reconcile from chat" \
     --reason "captain chat reconcile pending" --repo sample >/dev/null \
     || fail "could not register the chat reconcile call"
   run_captain "$home" complete "$id" "$id-decision-chat-choice" sample-chat-followup \
@@ -2460,7 +2460,7 @@ SH
   run_captain "$home" verify "$id" >/dev/null \
     || fail "chat-answered calls did not satisfy the completion gate"
   touch "$home/config/hold-answer-words"
-  run_captain "$home" hold sample-chat-opt-in --title "Choose the start state" \
+  run_captain "$home" hold sample-chat-opt-in --basis owned:product --title "Choose the start state" \
     --reason "A: Off until checks pass. B: On now." --repo sample >/dev/null \
     || fail "could not register the opt-in chat call"
   if env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" \
@@ -2493,7 +2493,7 @@ test_origin_slug_validation_precedes_path_construction() {
   if run_captain "$home" verify "../escape" > "$home/escape-verify.out" 2> "$home/escape-verify.err"; then
     fail "verify accepted a path-escaping origin id"
   fi
-  if run_captain "$home" hold "bad id" --title "x" --reason "y" > "$home/bad-hold.out" 2> "$home/bad-hold.err"; then
+  if run_captain "$home" hold "bad id" --basis owned:product --title "x" --reason "y" > "$home/bad-hold.out" 2> "$home/bad-hold.err"; then
     fail "hold accepted an invalid task id"
   fi
   pass "completion and verification validate origins before constructing paths"
@@ -2523,11 +2523,11 @@ test_status_resolution_over_an_open_hold_is_signalled() {
   tasks_in "$home" add "$id" "Investigate sample routing" --kind scout --repo sample --start >/dev/null \
     || fail "could not create the investigation fixture"
   write_origin_meta "$home" "$id"
-  run_captain "$home" hold sample-route-call \
+  run_captain "$home" hold sample-route-call --basis owned:product \
     --title "Choose route: north or south" --reason "captain route choice pending" \
     --repo sample --origin "$id" >/dev/null \
     || fail "could not register the collapsed-identity captain call"
-  run_captain "$home" hold "$id-decision-access" \
+  run_captain "$home" hold "$id-decision-access" --basis owned:product \
     --title "Open or restricted sample access" --reason "captain access choice pending" \
     --repo sample --origin "$id" >/dev/null \
     || fail "could not register the legacy-identity captain call"
@@ -2588,16 +2588,16 @@ test_legitimate_holds_produce_no_divergence_signal() {
 
   # (1) The decision IS the deliverable: held for the captain, nothing routed,
   # no status line anywhere naming it.
-  run_captain "$home" hold sample-standalone-call \
+  run_captain "$home" hold sample-standalone-call --basis owned:product \
     --title "Adopt the sample naming convention" --reason "captain call with no routed work" \
     --repo sample >/dev/null || fail "could not register the deliverable-is-the-decision call"
   # (2) The verified transfer: still open structurally, closed on the status side
   # by the captain-held verb command_complete writes.
-  run_captain "$home" hold sample-transfer-call \
+  run_captain "$home" hold sample-transfer-call --basis owned:product \
     --title "Choose the sample retention window" --reason "captain retention choice pending" \
     --repo sample >/dev/null || fail "could not register the transferred call"
   # (4) An already answered call whose status line reads resolved.
-  run_captain "$home" hold sample-answered-call \
+  run_captain "$home" hold sample-answered-call --basis owned:product \
     --title "Choose the sample export format" --reason "captain export choice pending" \
     --repo sample >/dev/null || fail "could not register the answered call"
   answer="$home/answer.txt"
@@ -2619,7 +2619,7 @@ needs-decision [key=sample-plain-work]: worker question about the sample fixture
 resolved [key=sample-plain-work]: answered: go ahead
 EOF
   # (3) A still-open status decision whose structured twin is also still open.
-  run_captain "$home" hold sample-open-call \
+  run_captain "$home" hold sample-open-call --basis owned:product \
     --title "Choose the sample refresh cadence" --reason "captain cadence choice pending" \
     --repo sample >/dev/null || fail "could not register the still-open call"
 
@@ -2681,7 +2681,7 @@ test_hold_reason_round_trips_awkward_characters() {
       reason='fm-hold-v1:bm9ydGg='
     fi
     quoted_reason=$(jq -cn --arg value "$reason" '$value')
-    run_captain "$home" hold "$id" --title "$title" --reason "$reason" \
+    run_captain "$home" hold "$id" --basis owned:product --title "$title" --reason "$reason" \
       --repo sample ${until_args[@]+"${until_args[@]}"} >/dev/null \
       || fail "hold refused the reason for $id"
     stored=$(grep "^- \[ \] $id " "$home/data/backlog.md") \

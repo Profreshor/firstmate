@@ -47,7 +47,7 @@ Closing a held row at merge approval instead records completion before landing, 
 When the answer changes what a task must build, follow `AGENTS.md` section 7's mid-task ask rule to preserve the captain's words in the brief and steer the worker.
 When the captain approved exact external content, such as an email body, add `--approves <content-file>` to that `answer`, and before distribution check the outgoing text with `bin/fm-captain-hold.sh approved <id> --content-file <path>`, or send mail with `bin/fm-mail.sh send --approved <id>`.
 This applies only where the captain already gave an exact approval; it never makes other content need one.
-When the captain says "later", that is an answer too: re-hold with `bin/fm-captain-hold.sh hold <id> --reason "<reason>" --until <date>` so the item leaves the live Captain's Call and resurfaces on its date, instead of leaving a live-looking card or fabricating a closure.
+When the captain says "later", that is an answer too: re-hold with `bin/fm-captain-hold.sh hold <id> --basis <basis> --reason "<reason>" --until <date>` so the item leaves the live Captain's Call and resurfaces on its date, instead of leaving a live-looking card or fabricating a closure.
 "A keyed answer resolves its matching captain-held task" is one capability with one owner, `bin/fm-captain-hold.sh answers`, and every channel that carries a captain answer feeds it the same task id and answer; a channel never maps keys to tasks, records a decision, or resolves anything itself.
 Chat already feeds it through `bin/fm-send.sh --resolve-key`, and a captured-answer source feeds it once bound with `bin/fm-captain-hold.sh bind <source-id>`; bind before arming the source, and key each structured question by the held task's id.
 An unbound source and a key that names no captain-held task both simply feed nothing: the answer is still captured and firstmate is still woken, and closing falls back to the direct command above.
@@ -81,7 +81,7 @@ The absence of a routed work item is not a divergence and the guard never requir
    Example for task `sample-start-state`, whose question shows the options `A: Off until checks pass.` and `B: On now.`, when the captain picks A:
 
    ```sh
-   bin/fm-captain-hold.sh hold sample-start-state --title "Choose the start state" \
+   bin/fm-captain-hold.sh hold sample-start-state --basis owned:product --title "Choose the start state" \
      --reason "Should the feature start enabled? A: Off until checks pass. B: On now."
    printf 'sample-start-state\tA\tOff until checks pass.\n' \
      | bin/fm-captain-hold.sh answers --source "captain interview"

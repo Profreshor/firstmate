@@ -20,7 +20,7 @@
 # and secondmate-home ownership aligned with the work that discovered the call.
 #
 # Usage:
-#   fm-captain-hold.sh hold <task-id> --reason <reason> [--basis <basis>] \
+#   fm-captain-hold.sh hold <task-id> --reason <reason> --basis <basis> \
 #     [--title <title>] [--repo <repo>] [--origin <origin-id>] [--until YYYY-MM-DD]
 #   fm-captain-hold.sh answer <task-id> --decision-file <path> [--release] [--approves <content-file>]
 #   fm-captain-hold.sh approved <task-id> --content-file <path>
@@ -69,9 +69,8 @@
 #                           stays citable if the task is held again; anything
 #                           longer must quote the brief's `## Captain's intent`.
 #   standing:<exact words>  a standing rule the captain gave: the words must
-#                           appear on one line of data/captain.md or
-#                           data/captain-shared.md that is not marked
-#                           `[observation]`.
+#                           match a complete directive entry in data/captain.md
+#                           or data/captain-shared.md.
 #   repository:<rule>       a rule the project itself carries.
 #   external:<source>       a limit an outside platform, law, or service sets.
 #   technical:<constraint>  something the work cannot function without.
@@ -90,9 +89,7 @@
 # not made yet, where <subject> is policy, product, risk, voice, commercial,
 # objective, scope, merge, destructive, security, or access. `agent` and
 # `observation` are refused before anything is written, because an agent's own
-# choice or suggestion never makes work wait. Holding again without a basis
-# drops the previous one, since the question may differ. The basis is optional
-# unless config/hold-basis is present, which makes a hold without one a refusal.
+# choice or suggestion never makes work wait.
 #
 # `answer --approves` binds the captain's answer to the exact bytes of one file
 # (trailing newlines ignored): the record gains an `Approved content:` digest
@@ -958,21 +955,23 @@ body_hold_set_timestamp() {  # <decoded-task-body>
 }
 
 write_hold_set_stamp() {  # <task-id> <shown-body> <timestamp> <preserve-existing-0-or-1>
-  local id=$1 body=$2 hold_set=$3 preserve=$4 existing new_body tmp
+  local id=$1 body=$2 hold_set=$3 preserve=$4 basis=$5 existing new_body tmp
   body=$(decode_shown_value "$body") \
     || fail "could not decode the existing body for $id"
   existing=$(body_hold_set_timestamp "$body")
   if [ "$preserve" = 1 ] && [ -n "$existing" ]; then
-    return 0
+    hold_set=$existing
   fi
   if [ -n "$existing" ]; then
-    body=${body#"Captain hold set: $existing"}
-    case "$body" in
-      $'\n\n'*) body=${body#$'\n\n'} ;;
-      $'\n'*) body=${body#$'\n'} ;;
-    esac
+    body=$(printf '%s\n' "$body" | awk '
+      NR == 1 { next }
+      !payload && /^Captain hold basis: / { next }
+      !payload && /^Captain hold origin: / { print; next }
+      !payload && !NF { next }
+      { payload = 1; print }
+    ')
   fi
-  new_body=$(printf 'Captain hold set: %s' "$hold_set")
+  new_body=$(printf 'Captain hold set: %s\nCaptain hold basis: %s' "$hold_set" "$basis")
   if [ -n "$body" ]; then
     new_body=$(printf '%s\n\n%s' "$new_body" "$body")
   fi
@@ -1016,8 +1015,12 @@ write_hold_line() {  # <task-id> <shown-body> <origin|basis> <value>
   stamp=$(printf '%s\n' "$body" | sed -n 1p)
   [ -n "$(body_hold_set_timestamp "$body")" ] \
     || fail "task $id lost its hold-set stamp before its $field was recorded"
-  rest=$(printf '%s\n' "$body" | sed 1d | awk -v label="Captain hold $field: " 'index($0, label) != 1' \
-    | awk 'NF || started { started = 1; print }')
+  rest=$(printf '%s\n' "$body" | awk -v label="Captain hold $field: " '
+    NR == 1 { next }
+    !payload && index($0, label) == 1 { next }
+    NF && !/^Captain hold (basis|origin): / { payload = 1 }
+    NF || started { started = 1; print }
+  ')
   new_body=$stamp
   [ -z "$value" ] || new_body=$(printf '%s\nCaptain hold %s: %s' "$stamp" "$field" "$value")
   if [ -n "$rest" ]; then
@@ -1260,16 +1263,26 @@ load_captain_decision() {  # <task-id>
 # 0 when a captain-preference file states the words as a directive, 2 when only
 # an `[observation]` line does, 1 when none does.
 standing_rule_recorded() {  # <exact-words>
-  local file line result=1
+  local file result=1 status
   for file in "$DATA/captain.md" "$DATA/captain-shared.md"; do
     [ -f "$file" ] || continue
-    while IFS= read -r line || [ -n "$line" ]; do
-      case "$line" in *"$1"*) ;; *) continue ;; esac
-      case "$line" in
-        *'[observation]'*) result=2 ;;
-        *) return 0 ;;
-      esac
-    done < <(tr -s ' \t' ' ' < "$file")
+    status=0
+    REF="$1" awk '
+      function finish() {
+        gsub(/[[:space:]]+/, " ", entry)
+        sub(/ +$/, "", entry)
+        if (tolower(entry) ~ /\[(observation|preference)\]/) {
+          if (index(entry, ENVIRON["REF"])) observed = 1
+        } else if (entry != "" && entry == ENVIRON["REF"]) found = 1
+        entry = ""
+      }
+      /^[-*+] +/ { finish(); sub(/^[-*+] +/, ""); entry = $0; next }
+      /^#/ { finish(); next }
+      NF && entry != "" { entry = entry " " $0 }
+      END { finish(); exit (found ? 0 : observed ? 2 : 1) }
+    ' "$file" || status=$?
+    [ "$status" -ne 0 ] || return 0
+    [ "$status" -ne 2 ] || result=2
   done
   return "$result"
 }
@@ -1318,19 +1331,23 @@ check_hold_basis() {  # <task-id> <basis>
 }
 
 command_basis() {
-  local brief intent basis
+  local brief intent basis spec DECISION_RECORD=
   case "${1:-}" in
+    --fingerprint)
+      [ "$#" -eq 3 ] || { usage >&2; exit 2; }
+      check_basis "$3" ''
+      sha256_text "$2"$'\n'"$3"$'\n'"${DECISION_RECORD:-}"
+      ;;
     --brief)
       [ "$#" -eq 2 ] || { usage >&2; exit 2; }
       brief=$2
       [ -f "$brief" ] || fail "brief does not exist: $brief"
       intent=$(fm_brief_task_heading_body "$brief" "## Captain's intent")
       # A marker shown as code, in a fence or inline, is an example, not a claim.
+      spec=$(fm_brief_active_spec "$brief") || exit 1
       while IFS= read -r basis; do
         check_basis "$basis" "$intent"
-      done < <(fm_brief_task_heading_body "$brief" "## Firstmate spec" | awk '
-        /^[[:space:]]*(```|~~~)/ { fenced = !fenced; next }
-        fenced { next }
+      done < <(awk '
         {
           gsub(/`\[basis: [^`]*`/, "")
           while (match($0, /\[basis: [^]]*\]/)) {
@@ -1338,7 +1355,7 @@ command_basis() {
             $0 = substr($0, RSTART + RLENGTH)
           }
         }
-      ')
+      ' <<<"$spec")
       ;;
     ''|-*) usage >&2; exit 2 ;;
     *)
@@ -1392,9 +1409,7 @@ command_hold() {
   done
   validate_slug task-id "$id"
   [ -n "$reason" ] || fail "reason must not be empty"
-  if [ -z "$basis" ] && [ -f "$CONFIG/hold-basis" ]; then
-    fail "--basis is required in this home (config/hold-basis): name what makes this wait on the captain, or continue the work without a hold"
-  fi
+  [ -n "$basis" ] || fail "pass --basis owned:<subject> for an unresolved captain call (e.g. --basis owned:product), or --basis <class>:<reference> using captain, standing, repository, external, or technical"
   # bin/fm-hold-reason-lib.sh owns the storage constraint and reversible encoding.
   stored_reason=$(fm_hold_reason_encode "$reason") || fail "could not encode the hold reason"
   if [ -n "$origin" ]; then
@@ -1413,7 +1428,7 @@ command_hold() {
   esac
   acquire_task_control_lock "$id"
   require_tasks_axi
-  [ -z "$basis" ] || check_hold_basis "$id" "$basis"
+  check_hold_basis "$id" "$basis"
   if task_show "$id"; then
     show=$TASK_SHOW_OUTPUT
     state=$(show_field "$show" state)
@@ -1462,7 +1477,7 @@ command_hold() {
   fi
   task_show_or_fail "$id" "task $id disappeared before recording its hold-set stamp"
   original_body=$(show_field "$show" body)
-  write_hold_set_stamp "$id" "$(show_field "$show" body)" "$hold_set" "$preserve_hold_set"
+  write_hold_set_stamp "$id" "$(show_field "$show" body)" "$hold_set" "$preserve_hold_set" "$basis"
   task_show_or_fail "$id" "task $id disappeared while recording its hold-set stamp"
   [ -n "$(body_hold_set_timestamp "$(show_field_value "$show" body)")" ] \
     || fail "task $id did not retain its hold-set stamp"
@@ -1489,10 +1504,6 @@ command_hold() {
   publish_parent_hold "$id" "$occurrence" needs-decision "$reason" "$until"
   if [ -n "$origin" ]; then
     write_hold_line "$id" "$(show_field "$show" body)" origin "$origin" || exit $?
-  fi
-  if [ -n "$basis" ] || show_field_value "$show" body | grep '^Captain hold basis: ' >/dev/null; then
-    task_show_or_fail "$id" "task $id disappeared before its basis was recorded"
-    write_hold_line "$id" "$(show_field "$show" body)" basis "$basis" || exit $?
   fi
   printf '%s\n' "$id"
 }

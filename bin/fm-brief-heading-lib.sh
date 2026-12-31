@@ -58,7 +58,7 @@ fm_brief_heading_parse() {  # <file|-> <heading> <body|present>
       }
       if (mode == "present" || !grab) next
       if (is_fence || was_fenced) {
-        print line
+        if (mode == "body") print line
         next
       }
 
@@ -93,3 +93,13 @@ fm_brief_task_heading_present() {  # <file> <heading>
   fm_brief_heading_parse - "$2" present >/dev/null <<<"$task"
 }
 
+
+fm_brief_active_spec() {
+  if fm_brief_heading_present "$1" "# Current ship Firstmate spec"; then
+    fm_brief_heading_parse "$1" "# Current ship Firstmate spec" unfenced
+  else
+    local task
+    task=$(fm_brief_heading_body "$1" "# Task") || return 1
+    fm_brief_heading_parse - "## Firstmate spec" unfenced <<<"$task"
+  fi
+}

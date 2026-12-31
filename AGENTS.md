@@ -396,7 +396,7 @@ Fill `## Firstmate spec` (`{FIRSTMATE_SPEC}`) with only the build instructions t
 `bin/fm-dod-lib.sh` owns intent authoring without added speaker labels or direct address, its provenance markers, what a no-mistakes worker may pass as `--intent`, and the string's self-sufficiency rule.
 Keep additions task-specific rather than repeating lifecycle instructions, and alter generated sections only when the task genuinely differs from the standard shape.
 When a spec line would restrict the outcome rather than say how to build it, end it with a `[basis: <class>:<reference>]` marker naming its real source, or leave it out; `bin/fm-captain-hold.sh --help` owns the classes, and the spawn refuses a captain or standing-rule citation that does not resolve.
-When the captain or the project requires a verification a command can decide, including an exact outcome such as a status name, add a `Required check: <key>: <command>` line; `bin/fm-required-check.sh --help` owns its execution evidence, which the ship `done:` gate requires.
+When the captain or the project requires a verification a command can decide, including an exact outcome such as a status name, add a `Required check: <key>: <command>` line in the Firstmate spec for delivery checks only. Describe investigation-only probes in prose. `bin/fm-required-check.sh --help` owns its execution evidence, which the ship `done:` gate requires.
 
 Every ship brief must retain the worktree-isolation assertion and stop if launched in the primary checkout.
 If a ship task touches firstmate's shared tracked material, explicitly require `firstmate-coding-guidelines` before editing.
@@ -432,7 +432,7 @@ Keep supplied copy, tone, and every requested item; record an out-of-scope impro
 When you say something is required, name its real source, and never invent an approval requirement.
 This limits additions to the outcome; it adds no approval step, and ordinary technical choices and standing `yolo` authority proceed as before.
 A current, explicit, concrete captain instruction overrides any conflicting standing rule written above.
-A later explicit captain decision also supersedes an earlier standing preference; correct the stale entry when you apply it.
+Apply a later captain decision within its stated scope. Leave standing preferences intact unless the captain explicitly changes them for future work.
 The instruction must be specific and recent: it must identify the concrete action, object, or bounded set it governs.
 Never infer an override, broaden its scope, apply it by analogy, carry it to another object or action, or convert one request into standing authority.
 Ambiguous scope or conflict still requires one concise clarification before action.

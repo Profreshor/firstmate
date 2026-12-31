@@ -115,6 +115,19 @@ Required check: status-name: grep -qx "final=Closed" status.conf'
 
   sed -i.bak 's/captain:final job status Closed/captain:final job status Cancelled/' \
     "$HOME_DIR/data/closed-status/brief.md"
+  sed -i.bak 's/^window=/window=fixture:/' "$HOME_DIR/state/closed-status.meta"
+  echo harness=claude >> "$HOME_DIR/state/closed-status.meta"
+  cat > "$HOME_DIR/fakebin/tmux" <<'SH'
+#!/bin/sh
+case "$*" in
+  list-windows*) echo fm-closed-status ;;
+  *pane_current_command*) echo bash ;;
+  *) exit 1 ;;
+esac
+SH
+  refused "edited brief on relaunch" env PATH="$HOME_DIR/fakebin:$PATH" FM_HOME="$HOME_DIR" \
+    FM_SPAWN_NO_GUARD=1 FM_PROJECTS_OVERRIDE="$HOME_DIR/projects-unused" "$SPAWN" closed-status --relaunch
+  assert_contains "$OUT" "cites an authority that does not hold" "relaunch missed the citation: $OUT"
   rm -f "$HOME_DIR/state/closed-status.meta"
   refused "spawn quoting words the captain never said" run_spawn closed-status
   assert_contains "$OUT" "cites an authority that does not hold" "the spawn refusal did not explain the citation"
@@ -138,11 +151,11 @@ test_a_self_imposed_requirement_cannot_hold_work() {
   run_captain "$home" open export-report
   expect_code 1 "$?" "a refused hold must leave the work item free to continue"
 
-  : > "$home/config/hold-basis"
-  refused "hold with no stated basis in an opted-in home" run_captain "$home" hold no-basis \
+  refused "hold with no stated basis" run_captain "$home" hold no-basis \
     --title "Unexplained wait" --reason "not sure" --repo sample
+  assert_contains "$OUT" "--basis owned:" "missing basis remedy"
   assert_no_task "$home" no-basis "hold without a basis"
-  accepted "hold with a real basis in an opted-in home" run_captain "$home" hold price-change \
+  accepted "hold with a real basis" run_captain "$home" hold price-change \
     --title "Pick the price" --reason "Raise it or keep it?" --repo sample --basis owned:commercial
   pass "an agent's own requirement never holds work, and the work stays free"
 }
@@ -153,11 +166,20 @@ test_an_observation_is_not_a_standing_rule() {
   home=$(make_home observation)
   cat > "$home/data/captain.md" <<'EOF'
 - Quote prices in Canadian dollars.
-- [observation] Disliked one email's wording, so may want to approve every email.
+- Never approve every email
+- [observation] Disliked one email's wording.
+  approve every email
+- [preference] Review all messages
+- Check the price
+  in Canadian dollars.
 EOF
   accepted "stated standing rule" run_captain "$home" basis "standing:Quote prices in   Canadian dollars."
   refused "inferred rule" run_captain "$home" basis "standing:approve every email"
   assert_contains "$OUT" "recorded only as an [observation]" "the refusal did not call the entry an observation"
+  refused "negated substring" run_captain "$home" basis "standing:approve every"
+  refused "preference" run_captain "$home" basis "standing:Review all messages"
+  refused "partial directive" run_captain "$home" basis "standing:Check the price"
+  accepted "complete directive" run_captain "$home" basis "standing:Check the price in Canadian dollars."
   refused "rule nobody recorded" run_captain "$home" basis "standing:never email on Fridays"
   refused "hold on an inferred rule" run_captain "$home" hold every-email --title "Approve email" \
     --reason "approve this email?" --repo sample --basis "standing:approve every email"
@@ -245,12 +267,27 @@ test_a_required_verification_needs_execution_evidence() {
   refused "evidence from uncommitted work" run_required run skipped-check import-sample
   git -C "$WT" checkout -q -- code.txt
 
-  accepted "done during a merge-time re-record" done_gate skipped-check control-locked
+  touch "$WT/imported.txt"
+  refused "check reading untracked input" run_required run skipped-check import-sample
+  rm "$WT/imported.txt"
+  refused "done during a merge-time re-record" done_gate skipped-check control-locked
   accepted "waiver on an outside limit" run_required waive skipped-check import-sample \
     --basis "external:the vendor sandbox is closed until March"
   accepted "done with a waived check" done_gate skipped-check
   assert_grep "vendor sandbox is closed" "$HOME_DIR/data/skipped-check/required-checks.tsv" "the waiver kept no reason"
 
+  commit_file code.txt revision
+  refused "waiver at a later commit" done_gate skipped-check
+  accepted "hold for exception" run_captain "$HOME_DIR" hold exception --title Exception --reason "Skip?" --basis owned:risk
+  accepted "approve exception" answer_task "$HOME_DIR" exception $'Skip it.\nCaptain hold basis: quoted decision' --release
+  accepted "waive by decision" run_required waive skipped-check import-sample --basis captain:exception
+  accepted "current waiver" done_gate skipped-check
+  accepted "reopen exception" run_captain "$HOME_DIR" hold exception --reason Reconsider --basis owned:risk
+  accepted "read decision history" tasks_in "$HOME_DIR" show exception --full
+  assert_contains "$OUT" "Captain hold basis: quoted decision" "re-hold rewrote the previous decision"
+  accepted "withdraw exception" answer_task "$HOME_DIR" exception 'Run it.' --release
+  refused "withdrawn waiver" done_gate skipped-check
+  accepted "new waiver" run_required waive skipped-check import-sample --basis external:outage
   sed -i.bak 's/test -f imported.txt/test -f other.txt/' "$HOME_DIR/data/skipped-check/brief.md"
   refused "done after the requirement changed" done_gate skipped-check
   pass "a required verification is run or waived for a real reason, never claimed"
@@ -307,9 +344,9 @@ Document the form as `[basis: captain:not a claim]`.'
   assert_grep "are never captain authorization" "$HOME_DIR/data/routine/launch-brief.md" \
     "the launched worker was not told what counts as authority"
 
-  accepted "ordinary hold with no basis" run_captain "$HOME_DIR" hold plain-call \
+  accepted "ordinary product decision" run_captain "$HOME_DIR" hold plain-call --basis owned:product \
     --title "Pick a colour" --reason "Blue or green?" --repo sample
-  assert_no_grep "Captain hold basis" "$HOME_DIR/data/backlog.md" "a basis was invented for a plain hold"
+  assert_grep "Captain hold basis: owned:product" "$HOME_DIR/data/backlog.md" "missing product basis"
   answer_task "$HOME_DIR" plain-call "Blue." >/dev/null || fail "an ordinary answer stopped working"
   pass "routine choices, briefs, holds, and answers behave as before"
 }
@@ -327,8 +364,8 @@ test_existing_boundaries_still_hold() {
   run_captain "$home" open drop-table || fail "an unattended release freed a destructive call"
   rm -f "$home/state/.afk"
 
-  accepted "a new question on the same task" run_captain "$home" hold drop-table --reason "Delete the backup too?"
-  assert_no_grep "Captain hold basis" "$home/data/backlog.md" "an earlier basis still vouches for a new question"
+  accepted "a new question on the same task" run_captain "$home" hold drop-table --basis owned:risk --reason "Delete the backup too?"
+  assert_no_grep "Captain hold basis: owned:destructive" "$home/data/backlog.md" "an earlier basis still vouches for a new question"
   pass "a destructive call stays held, and unattended work cannot free it"
 }
 
@@ -340,33 +377,110 @@ test_a_later_captain_decision_supersedes_an_earlier_one() {
   accepted "current preference" run_captain "$home" basis "standing:Sign every notice as The Parts Team."
   printf 'Signed, The Parts Team\n' > "$home/first.txt"
   printf 'Signed, Service\n' > "$home/second.txt"
-  run_captain "$home" hold notice --title "Send the notice" --reason "Send it?" --repo sample >/dev/null
+  run_captain "$home" hold notice --basis owned:voice --title "Send the notice" --reason "Send it?" --repo sample >/dev/null
   answer_task "$home" notice "Send it." --release --approves "$home/first.txt" >/dev/null || fail "could not record the first approval"
   accepted "first approval" run_captain "$home" approved notice --content-file "$home/first.txt"
 
-  run_captain "$home" hold notice --reason "Changed the signature. Send it?" >/dev/null
+  run_captain "$home" hold notice --basis owned:voice --reason "Changed the signature. Send it?" >/dev/null
   refused "earlier approval while the question is open again" run_captain "$home" approved notice --content-file "$home/first.txt"
   answer_task "$home" notice "Send it." --release --approves "$home/second.txt" >/dev/null || fail "could not record the second approval"
   refused "superseded content" run_captain "$home" approved notice --content-file "$home/first.txt"
   accepted "latest content" run_captain "$home" approved notice --content-file "$home/second.txt"
   accepted "latest decision as a basis" run_captain "$home" basis captain:notice
 
-  printf '%s\n' '- Sign every notice as Service.' > "$home/data/captain.md"
-  refused "replaced preference" run_captain "$home" basis "standing:Sign every notice as The Parts Team."
+  accepted "one notice leaves standing preference intact" run_captain "$home" basis "standing:Sign every notice as The Parts Team."
   pass "the newest captain decision is the only one that counts"
 }
 
 # The line grammar, and which lines of a promoted brief still count.
 test_malformed_and_promoted_required_checks() {
-  local brief="$TMP_ROOT/checks.md"
-  printf 'Required check: no-command\n' > "$brief"
-  refused "required check without a command" fm_dod_required_checks "$brief"
-  printf 'Required check: a: true\nRequired check: a: false\n' > "$brief"
-  refused "repeated key" fm_dod_required_checks "$brief"
-  printf 'Required check: scout-probe: false\n~~~\nRequired check: example: false\n~~~\n\n# Current ship Firstmate spec\nRequired check: ship: test a: b\n' > "$brief"
-  accepted "promoted brief" fm_dod_required_checks "$brief"
-  assert_equals $'ship\ttest a: b' "$OUT" "a promoted brief kept a scout-time or fenced check"
-  pass "required-check lines are parsed strictly and scout-time ones do not survive promotion"
+  make_ship promotion 'Required check: example: false' 'Required check: no-command'
+  local brief="$HOME_DIR/data/promotion/brief.md"
+  refused "missing command" run_required status promotion
+  assert_contains "$OUT" "not one" "malformed declaration"
+  sed -i.bak '/^Required check: no-command/d' "$brief"
+  cat >> "$brief" <<'EOF'
+Required check: outside: false
+EOF
+  accepted "intent and unrelated sections ignored" run_required status promotion
+  assert_equals "" "$OUT" "example became a check"
+  cat > "$brief" <<'EOF'
+# Task
+## Captain's intent
+Document this example.
+Required check: demo: false
+## Firstmate spec
+Investigation only: probe the old exporter.
+~~~~
+```
+Required check: sample: false
+~~~~
+Required check: delivery: true
+Required check: delivery: false
+# Other
+Required check: outside: false
+EOF
+  refused "repeated key" run_required status promotion
+  assert_contains "$OUT" "not one" "duplicate declaration"
+  sed -i.bak '/^Required check: delivery: false/d' "$brief"
+  printf 'window=fm-promotion\nkind=scout\nworktree=%s\n' "$WT" > "$HOME_DIR/state/promotion.meta"
+  accepted "promote" env FM_HOME="$HOME_DIR" "$ROOT/bin/fm-promote.sh" promotion --mode direct-PR --yolo off
+  refused "delivery check survives promotion" run_required status promotion
+  assert_contains "$OUT" "delivery: unmet" "promotion lost delivery check"
+  accepted "run promoted check" run_required run promotion delivery
+  accepted "no scout probes required" run_required status promotion
+  assert_equals "delivery: met" "$OUT" "unexpected promoted check"
+  pass "only active delivery checks survive promotion"
+}
+
+test_dirty_rerun() {
+  make_ship rerun 'Verify the fixture.' 'Required check: fixture: echo private-output; if test -f ../dirty; then echo changed > fixture; exit 1; fi'
+  commit_file fixture clean
+  accepted "clean run" run_required run rerun fixture
+  assert_contains "$OUT" private-output "command output was not streamed"
+  assert_absent "$HOME_DIR/data/rerun/required-check-fixture.log" "command output was retained"
+  touch "$HOME_DIR/dirty"
+  refused "dirty failure" run_required run rerun fixture
+  git -C "$WT" checkout -- fixture
+  refused "earlier pass after dirty failure" run_required status rerun
+  pass "failed reruns invalidate evidence and output stays transient"
+}
+
+test_forge_evidence() {
+  local case_dir url head updated provider
+  . "$(dirname "${BASH_SOURCE[0]}")/fm-pr-merge.test.sh"
+  url=https://github.com/example/repo/pull/6178
+  case_dir=$(make_case ordinary)
+  add_gh_mocks "$case_dir" "$(git -C "$case_dir/wt" rev-parse HEAD)"
+  accepted "ordinary merge" run_pr_merge "$case_dir" task-x1 "$url"
+  for provider in gitlab forgejo github; do
+    case "$provider" in
+      gitlab) case_dir=$(make_gitlab_case required-mr); url=$MR_URL ;;
+      forgejo) case_dir=$(make_forgejo_case required-fj); url=$FJ_URL ;;
+      github) case_dir=$(make_case required-update); url=https://github.com/example/repo/pull/6178 ;;
+    esac
+    mkdir -p "$case_dir/home/data/task-x1"
+    printf '# Task\n## Firstmate spec\nRequired check: verify: true\n' > "$case_dir/home/data/task-x1/brief.md"
+    accepted "check worker head" env FM_HOME="$case_dir/home" FM_STATE_OVERRIDE="$case_dir/state" "$REQUIRED" run task-x1 verify
+    if [ "$provider" = github ]; then
+      head=$(git -C "$case_dir/wt" rev-parse HEAD)
+      updated=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+      add_gh_mocks "$case_dir" "$head"
+      jq --arg head "$updated" '.headRefOid = $head' "$case_dir/github-view.json" > "$case_dir/github-view-after-update.json"
+      jq '.mergeStateStatus = "BEHIND"' "$case_dir/github-view.json" > "$case_dir/view.tmp"
+      mv "$case_dir/view.tmp" "$case_dir/github-view.json"
+      echo "$updated" > "$case_dir/github-head-after-update"
+      refused "update invalidates evidence" run_pr_merge "$case_dir" task-x1 "$url" --update-branch -- --merge
+      assert_present "$case_dir/github-update-done" "branch was never updated: $OUT"
+      assert_absent "$case_dir/github-merge-args" "unchecked merge dispatched"
+    else
+      refused "$provider registration" env FM_HOME="$case_dir/home" FM_STATE_OVERRIDE="$case_dir/state" \
+        FM_TEST_GLAB_LOG="$case_dir/glab.log" FM_TEST_GLAB_JSON="$case_dir/mr.json" FM_TEST_TEA_LOG="$case_dir/tea.log" \
+        PATH="$case_dir/fakebin:$PATH" "$PR_CHECK" task-x1 "$url"
+    fi
+    assert_contains "$OUT" "not at the delivered commit" "$provider missed the stale evidence: $OUT"
+  done
+  pass "registration and merge require evidence for the actual forge head"
 }
 
 test_a_delivered_outcome_must_match_the_captains_decision
@@ -381,3 +495,5 @@ test_routine_work_needs_no_basis_and_creates_no_hold
 test_existing_boundaries_still_hold
 test_a_later_captain_decision_supersedes_an_earlier_one
 test_malformed_and_promoted_required_checks
+test_dirty_rerun
+test_forge_evidence

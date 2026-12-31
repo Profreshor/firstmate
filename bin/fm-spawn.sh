@@ -4648,7 +4648,7 @@ if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
     echo "error: $BRIEF ## Captain's intent has an operator-address line: $ADDRESS_LINE; write the captain's actual words without a Captain label or address before spawn, since the heading already records provenance" >&2
     exit 1
   fi
-  if [ "$RELAUNCH" -eq 0 ] && grep '\[basis: ' "$BRIEF" >/dev/null \
+  if grep '\[basis: ' "$BRIEF" >/dev/null \
     && ! BASIS_REASON=$(FM_HOME=$FM_HOME FM_STATE_OVERRIDE=$STATE FM_DATA_OVERRIDE=$DATA FM_CONFIG_OVERRIDE=$CONFIG \
       "$SCRIPT_DIR/fm-captain-hold.sh" basis --brief "$BRIEF" 2>&1); then
     echo "error: $BRIEF ## Firstmate spec cites an authority that does not hold: ${BASIS_REASON#fm-captain-hold: }; cite the real source or drop the marker, which leaves the line firstmate's own build choice" >&2

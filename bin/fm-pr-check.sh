@@ -336,22 +336,6 @@ fi
 
 "$FM_ROOT/bin/fm-guard.sh" || true
 
-# pr_head is recorded only when the forge's CLI can supply it. gh exposes the
-# head commit as a selectable field; plain glab exposes it only inside its JSON
-# output, which would need a JSON processor firstmate does not require, and
-# tea's single-PR view ignores field selection entirely, so neither a GitLab
-# nor a Forgejo task records a pr_head here, and neither does a Gerrit task: a
-# Gerrit revision names one patch set, every amend or rebase is a new patch set,
-# and bin/fm-review-diff.sh has no Gerrit path to resolve a current head with,
-# so a recorded revision would silently become the reviewed content. Both
-# consumers already treat it as optional:
-# bin/fm-teardown.sh reads the head from the forge at teardown rather than from
-# metadata and falls back to its provider-agnostic content check, and
-# bin/fm-review-diff.sh fetches a pull request head from the remote when none is
-# recorded and otherwise diffs the local branch, which is the current content.
-# bin/fm-pr-merge.sh reads a GitLab or Forgejo head live at merge time for the
-# same reason, and treats a recorded value that disagrees as stale rather than
-# authoritative.
 WT=$(grep '^worktree=' "$META" | tail -1 | cut -d= -f2- || true)
 PR_HEAD=
 if [ "$PROVIDER" = github ] && [ -n "$WT" ] && [ -d "$WT" ] && command -v gh >/dev/null 2>&1; then
@@ -376,12 +360,20 @@ FM_DOD_REFRESH_REMOTES=1
 # that lock while still taking the live metadata lock.
 # The gate below is skipped when the forge already proves the head, so the
 # brief's required checks are asked separately, about that delivered head.
-if [ -z "${FM_MERGE_HOLDS_CONTROL_LOCK:-}" ]; then
-  DELIVERED_HEAD=
-  ! fm_dod_forge_head_is_named_head "$MODE" || DELIVERED_HEAD=$PR_HEAD
-  if ! GATE_REASON=$(fm_dod_required_checks_met "${KIND:-ship}" "$STATE" "$ID" "$WT" "$DELIVERED_HEAD"); then
-    echo "error: $GATE_REASON" >&2
-    exit 1
+BRIEF="${FM_DATA_OVERRIDE:-$FM_HOME/data}/$ID/brief.md"
+if [ -f "$BRIEF" ] && grep '^Required check:' "$BRIEF" >/dev/null; then
+  CHECKS=$(fm_dod_required_checks "$BRIEF") || exit 1
+  if [ -n "$CHECKS" ] && [ "$PROVIDER" != gerrit ]; then
+    case "$PROVIDER" in
+      gitlab|forgejo)
+        if "fm_pr_${PROVIDER}_read_record" "$HOST" "$PROJECT_PATH" "$NUMBER" && fm_pr_head_valid "$FM_PR_RECORD_HEAD"; then
+          PR_HEAD=$FM_PR_RECORD_HEAD
+        fi ;;
+    esac
+    if ! GATE_REASON=$(fm_dod_required_checks_met ship "$STATE" "$ID" "" "$PR_HEAD"); then
+      echo "error: $GATE_REASON" >&2
+      exit 1
+    fi
   fi
 fi
 if { [ -z "$PR_HEAD" ] || ! fm_dod_forge_head_is_named_head "$MODE"; } \

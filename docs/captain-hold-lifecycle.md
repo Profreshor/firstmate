@@ -56,11 +56,11 @@ It works in this order:
 4. It verifies the captain-hold annotations and timestamp.
 5. In a secondmate home, it publishes the verified hold to the parent channel.
 6. When `--origin` is supplied, it records the origin on the task, replacing any previous association only after the backend hold succeeds.
-7. When `--basis` is supplied, it records what the hold rests on the same way; without one, it drops the basis of an earlier hold.
+7. Each hold or re-hold records its required `--basis` alongside the timestamp.
 
 `hold` checks the basis before it writes or creates anything, and refuses one that names an agent's own choice or observation, or a captain instruction or standing rule it cannot find.
 `bin/fm-captain-hold.sh --help` owns the classes and what each check proves.
-A hold without a basis is accepted unless [required hold bases](configuration.md#required-hold-bases-confighold-basis) are enabled.
+Historical holds remain valid without a recorded basis.
 
 Publishing the stamp first ensures a snapshot cannot observe a newly captain-held task without the timestamp that defines its age.
 

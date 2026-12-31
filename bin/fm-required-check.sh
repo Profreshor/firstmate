@@ -14,10 +14,10 @@
 #   fm-required-check.sh status <task-id>
 #
 # `run` executes the command in the task's recorded worktree and exits with the
-# command's own status. Tracked files must match HEAD, before and after, because
-# the evidence is recorded for that commit. The output is kept at
-# data/<task>/required-check-<key>.log.
-# `waive` records that a check does not have to run. Its basis must be captain,
+# command's own status. Commit tracked and untracked changes before running.
+# Output streams to the caller. Declare delivery checks in the active Firstmate
+# spec. Use ordinary prose for investigation-only probes.
+# `waive` applies to the current task and commit. Its basis must be captain,
 # standing, repository, external, or technical, and must resolve
 # (bin/fm-captain-hold.sh --help owns bases); an agent's own preference is
 # refused. When firstmate itself wrote an unneeded check, delete its line from
@@ -53,8 +53,10 @@ record() {  # <key> <command> <result> <commit> <basis>
 }
 
 clean_head() {
-  [ -z "$(git -C "$WT" status --porcelain --untracked-files=no)" ] \
-    || fail "$WT has uncommitted changes to tracked files; commit them so the evidence names a commit"
+  local changes
+  changes=$(git -C "$WT" status --porcelain --untracked-files=normal) || fail "cannot read worktree status"
+  [ -z "$changes" ] \
+    || fail "$WT has uncommitted changes; commit them so the evidence names a commit"
   git -C "$WT" rev-parse --verify HEAD
 }
 
@@ -81,12 +83,13 @@ case "$ACTION" in
     [ "$#" -eq 3 ] || { usage >&2; exit 2; }
     [ -n "$WT" ] && [ -d "$WT" ] || fail "task $ID records no worktree to run in"
     HEAD_BEFORE=$(clean_head) || exit 1
-    LOG="$DATA/$ID/required-check-$KEY.log"
+    record "$KEY" "$COMMAND" running "$HEAD_BEFORE" started
     STATUS=0
-    (cd "$WT" && exec bash -c "$COMMAND") > "$LOG" 2>&1 < /dev/null || STATUS=$?
-    cat -- "$LOG"
-    HEAD_AFTER=$(clean_head) || exit 1
-    [ "$HEAD_AFTER" = "$HEAD_BEFORE" ] || fail "HEAD moved from $HEAD_BEFORE to $HEAD_AFTER while the check ran; run it again"
+    (cd "$WT" && exec bash -c "$COMMAND") < /dev/null || STATUS=$?
+    if ! HEAD_AFTER=$(clean_head) || [ "$HEAD_AFTER" != "$HEAD_BEFORE" ]; then
+      record "$KEY" "$COMMAND" failed "$HEAD_BEFORE" "exit $STATUS, worktree changed"
+      fail "worktree changed while the check ran; restore or commit the changes and run it again"
+    fi
     RESULT=passed
     [ "$STATUS" -eq 0 ] || RESULT=failed
     record "$KEY" "$COMMAND" "$RESULT" "$HEAD_AFTER" "exit $STATUS"
@@ -101,8 +104,10 @@ case "$ACTION" in
         fail "a required check cannot be waived on ${BASIS%%:*}: run it, or have whoever wrote the requirement remove its line" ;;
       *[$'\t\n\r']*) fail "basis must be one line without tabs" ;;
     esac
-    "$SCRIPT_DIR/fm-captain-hold.sh" basis "$BASIS" || exit 1
-    record "$KEY" "$COMMAND" waived - "$BASIS"
+    [ -n "$WT" ] || fail "task $ID records no worktree"
+    COMMIT=$(git -C "$WT" rev-parse --verify HEAD) || exit 1
+    FINGERPRINT=$("$SCRIPT_DIR/fm-captain-hold.sh" basis --fingerprint "$ID" "$BASIS") || exit 1
+    record "$KEY" "$COMMAND" waived "$COMMIT" "$BASIS"$'\t'"$FINGERPRINT"
     printf '%s: waived (%s)\n' "$KEY" "$BASIS"
     ;;
   status)

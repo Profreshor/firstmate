@@ -686,9 +686,8 @@ resolution_block() {  # <mode>
 }
 
 require_complete_hold() {
-  local id=$1 state=$2 body=$3
-  if [ "$state" != "done" ] \
-    && [ -n "$(body_hold_set_timestamp "$(decode_shown_value "$body")")" ]; then
+  local id=$1 body=$2
+  if [ -n "$(body_hold_set_timestamp "$(decode_shown_value "$body")")" ]; then
     fail "captain-held task $id carries a recorded answer from an earlier call, but its newer hold never completed; re-run the hold or answer it again"
   fi
 }
@@ -717,7 +716,7 @@ verify_hold_durable() {  # <task-id>
     return 0
   fi
   if body_has_resolution_record "$body"; then
-    require_complete_hold "$id" "$state" "$body"
+    [ "$state" = done ] || require_complete_hold "$id" "$body"
     return 0
   fi
   fail "captain-held task $id is neither held for the captain nor closed with a recorded captain answer"
@@ -1324,8 +1323,8 @@ check_basis() {  # <basis> <captain-intent-text>; a basis that does not hold is 
   esac
 }
 
-check_hold_basis() {  # <task-id> <basis>
-  local intent=''
+check_hold_basis() {  # <task-id> <basis> <origin>
+  local intent='' brief="$DATA/$1/brief.md"
   case "$2" in
     agent|agent:*|observation|observation:*)
       fail "a hold cannot rest on ${2%%:*}: an agent's own choice or suggestion never makes work wait for the captain; correct it where it was written, keep it as an optional recommendation, and continue the work" ;;
@@ -1335,7 +1334,8 @@ check_hold_basis() {  # <task-id> <basis>
         *) fail "unknown captain-owned subject: ${2#owned:}; use policy, product, risk, voice, commercial, objective, scope, merge, destructive, security, or access" ;;
       esac ;;
     *)
-      [ ! -f "$DATA/$1/brief.md" ] || intent=$(fm_brief_task_heading_body "$DATA/$1/brief.md" "## Captain's intent")
+      if [ ! -f "$brief" ] && [ -n "$3" ]; then brief="$DATA/$3/brief.md"; fi
+      [ ! -f "$brief" ] || intent=$(fm_brief_task_heading_body "$brief" "## Captain's intent")
       check_basis "$2" "$intent" hold ;;
   esac
 }
@@ -1390,7 +1390,7 @@ command_approved() {
     && [ "$(show_field_value "$TASK_SHOW_OUTPUT" hold_kind)" = captain ]; then
     fail "task $id is held for the captain, so its earlier approval no longer stands"
   fi
-  require_complete_hold "$id" "$(show_field "$TASK_SHOW_OUTPUT" state)" "$(show_field "$TASK_SHOW_OUTPUT" body)"
+  require_complete_hold "$id" "$(show_field "$TASK_SHOW_OUTPUT" body)"
   approved=$(printf '%s\n' "$DECISION_RECORD" | sed -n -e '/^$/q' -e 's/^Approved content: //p')
   [ -n "$approved" ] || fail "the newest captain decision on $id approved no exact content"
   if [ "$(content_digest "$content")" = "$approved" ]; then
@@ -1442,7 +1442,7 @@ command_hold() {
   esac
   acquire_task_control_lock "$id"
   require_tasks_axi
-  check_hold_basis "$id" "$basis"
+  check_hold_basis "$id" "$basis" "$origin"
   if task_show "$id"; then
     show=$TASK_SHOW_OUTPUT
     state=$(show_field "$show" state)
@@ -1628,6 +1628,7 @@ remove_interrupted_answer_stamp() {  # <task-id>
     $'\n\n'*) body=${body#$'\n\n'} ;;
     $'\n'*) body=${body#$'\n'} ;;
   esac
+  [[ "$body" = "Resolution recorded by fm-"* ]] || fail "task $id has a newer hold without a recorded answer"
   tmp=$(umask 077; mktemp "${TMPDIR:-/tmp}/fm-captain-hold-normalize.XXXXXX") \
     || fail "cannot stage the closed body for $id"
   if ! printf '%s\n' "$body" > "$tmp" \
@@ -1673,7 +1674,7 @@ command_answer() {
   if [ "$approves_set" = 1 ] && [[ "$DECISION_TEXT" = "Captain answered this call through "* ]] \
     && { [ "$state" = done ] || [ "$hold_kind" != captain ]; } \
     && [ "$(recorded_decision_digest "$body" || true)" = "$answer_digest" ]; then
-    require_complete_hold "$id" "$state" "$body"
+    require_complete_hold "$id" "$body"
     local original bound decoded
     DECISION_DIGEST=$answer_digest
     original=$(APPROVED_DIGEST='' resolution_block "$outcome")

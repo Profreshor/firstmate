@@ -15,6 +15,7 @@
 #
 # `run` executes the command in the task's recorded worktree and exits with the
 # command's own status. Commit tracked and untracked changes before running.
+# A check stops at its first failing command unless a shell conditional handles it.
 # Output streams to the caller. Declare delivery checks in the active Firstmate
 # spec. Use ordinary prose for investigation-only probes.
 # `waive` applies to the current task and commit. Its basis must be captain,
@@ -85,7 +86,7 @@ case "$ACTION" in
     HEAD_BEFORE=$(clean_head) || exit 1
     record "$KEY" "$COMMAND" running "$HEAD_BEFORE" started
     STATUS=0
-    (cd "$WT" && exec bash -o pipefail -c "$COMMAND") < /dev/null || STATUS=$?
+    (cd "$WT" && exec bash -e -o pipefail -c "$COMMAND") < /dev/null || STATUS=$?
     if ! HEAD_AFTER=$(clean_head) || [ "$HEAD_AFTER" != "$HEAD_BEFORE" ]; then
       record "$KEY" "$COMMAND" failed "$HEAD_BEFORE" "exit $STATUS, worktree changed"
       fail "worktree changed while the check ran; restore or commit the changes and run it again"

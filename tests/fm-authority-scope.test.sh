@@ -103,7 +103,7 @@ run_mail() {  # <home> <args...>
 test_a_delivered_outcome_must_match_the_captains_decision() {
   make_ship closed-status 'Name the final job status Closed.' \
     'Use the exact status name. [basis: captain:final job status Closed]
-Required check: status-name: grep -qx "final=Closed" status.conf | cat'
+Required check: status-name: grep -qx "final=Closed" status.conf | cat; echo finished'
   commit_file status.conf 'final=Cancelled'
   refused "wrong status name" run_required run closed-status status-name
   refused "done with the wrong status name" done_gate closed-status
@@ -429,6 +429,8 @@ SH
   refused "interrupted re-hold" run_captain "$home" approved notice --content-file "$home/first.txt"
   assert_contains "$OUT" "newer hold never completed" "wrong interrupted hold refusal"
 
+  refused "replay over newer stamp" answer_task "$home" notice "Send it." --release --approves "$home/first.txt"
+  refused "replay must preserve stamp" run_captain "$home" approved notice --content-file "$home/first.txt"
   run_captain "$home" hold notice --basis owned:voice --reason "Changed the signature. Send it?" >/dev/null
   refused "earlier approval while the question is open again" run_captain "$home" approved notice --content-file "$home/first.txt"
   answer_task "$home" notice "Send it." --release --approves "$home/second.txt" >/dev/null || fail "could not record the second approval"
@@ -437,6 +439,10 @@ SH
   accepted "latest decision as a basis" run_captain "$home" basis captain:notice
 
   accepted "one notice leaves standing preference intact" run_captain "$home" basis "standing:Sign every notice as The Parts Team."
+  accepted "hold for another revision" run_captain "$home" hold notice --basis owned:voice --reason Reconsider
+  accepted "outside close" tasks_in "$home" "done" notice
+  refused "outside close cannot restore approval" run_captain "$home" approved notice --content-file "$home/second.txt"
+  assert_contains "$OUT" "newer hold never completed" "wrong outside close refusal: $OUT"
   pass "the newest captain decision is the only one that counts"
 }
 
@@ -480,7 +486,10 @@ EOF
   assert_contains "$OUT" "standing:Run the contract." "wrong promotion refusal: $OUT"
   assert_absent "$HOME_DIR/data/promotion/ship-instructions.md" "published stale instructions"
   sed -i.bak 's/standing:Run the contract\./repository:delivery contract/' "$brief"
+  assert_not_contains "$(fm_brief_worker_role "$HOME_DIR/state" promotion "$ROOT" scout)" "fm-required-check.sh run" "scout instructed to write delivery evidence"
+  assert_contains "$(fm_brief_worker_role "$HOME_DIR/state" promotion "$ROOT" ship)" "fm-required-check.sh run promotion" "missing ship instruction"
   accepted "promote" env FM_HOME="$HOME_DIR" "$ROOT/bin/fm-promote.sh" promotion --mode direct-PR --yolo off
+  assert_contains "$(cat "$HOME_DIR/data/promotion/ship-instructions.md")" "fm-required-check.sh run promotion" "missing promoted ship instruction"
   refused "delivery check survives promotion" run_required status promotion
   assert_contains "$OUT" "delivery: unmet" "promotion lost delivery check"
   sed -i.bak 's/repository:delivery contract/captain:missing-decision/' "$brief"
@@ -555,6 +564,7 @@ test_blocking_citation() {
     --basis "captain:$instruction"
   accepted "complete list item" run_captain "$HOME_DIR" hold email-rule --reason Send --basis "captain:Check the price."
   accepted "single word instruction" run_captain "$HOME_DIR" hold email-rule --reason Send --basis captain:Wait.
+  accepted "cite originating intent" run_captain "$HOME_DIR" hold mail-call --title Send --origin email-rule --reason Send --basis "captain:Check the price."
   pass "blocking quotes retain the whole instruction"
 }
 

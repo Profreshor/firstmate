@@ -162,7 +162,7 @@
 # shellcheck source=bin/fm-external-review-lib.sh
 . "$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.; cd "${d:-/}" && pwd)/fm-external-review-lib.sh"
 
-fm_brief_worker_role() {  # <state-dir> <task-id> <code-root>
+fm_brief_worker_role() {  # <state-dir> <task-id> <code-root> <kind>
   local state=$1 task_id=$2 root=$3
   cat <<'EOF'
 # Current worker role contract
@@ -194,6 +194,11 @@ When something does stop you, name its real source in the status line.
 None of this loosens a security, destructive-action, credential, merge, or ask-user rule in this brief.
 EOF
   printf "A \`[basis: ...]\` marker on a spec line names what makes that line binding (\`%s/bin/fm-captain-hold.sh --help\` owns the classes); an unmarked line is firstmate's own build choice.\n" "$root"
+  if [ "$4" = ship ]; then fm_ship_check_instruction "$root" "$task_id"; fi
+}
+
+fm_ship_check_instruction() {
+  local root=$1 task_id=$2
   printf "Agent and observation bases mark recommendations, even on check lines. Otherwise a line in the active Firstmate spec starting \`Required check: <key>:\` names a command whose execution is part of done: once the commit you deliver is checked out here, including any pipeline fix (\`no-mistakes axi sync\` brings those in), run \`%s/bin/fm-required-check.sh run %s <key>\`, because the done report is refused without a passing run at the delivered commit; never report a check you did not run.\n" "$root" "$task_id"
 }
 

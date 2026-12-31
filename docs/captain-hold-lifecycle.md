@@ -56,6 +56,11 @@ It works in this order:
 4. It verifies the captain-hold annotations and timestamp.
 5. In a secondmate home, it publishes the verified hold to the parent channel.
 6. When `--origin` is supplied, it records the origin on the task, replacing any previous association only after the backend hold succeeds.
+7. When `--basis` is supplied, it records what the hold rests on the same way; without one, it drops the basis of an earlier hold.
+
+`hold` checks the basis before it writes or creates anything, and refuses one that names an agent's own choice or observation, or a captain instruction or standing rule it cannot find.
+`bin/fm-captain-hold.sh --help` owns the classes and what each check proves.
+A hold without a basis is accepted unless [required hold bases](configuration.md#required-hold-bases-confighold-basis) are enabled.
 
 Publishing the stamp first ensures a snapshot cannot observe a newly captain-held task without the timestamp that defines its age.
 
@@ -87,6 +92,10 @@ The `answer` subcommand records the captain's exact words and resolves the call 
 | --- | --- |
 | `answer` | Closes a question-shaped call. |
 | `answer --release` | Frees a captain-gated work item to proceed without completing it. |
+
+Either form accepts `--approves <content-file>` when the captain approved exact content.
+The record then carries that content's digest, and the read-only `approved` subcommand compares outgoing content with the newest record.
+The same words over different content are a new answer, so they supersede the earlier approval instead of replaying it.
 
 It requires a non-empty captain decision file of at most 8192 bytes.
 With [answer words enabled](configuration.md#answer-words-confighold-answer-words), it also refuses a file containing only an option selection, such as `A`.

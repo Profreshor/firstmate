@@ -1044,6 +1044,14 @@ No existing setting enables this behavior.
 The flag is used only for answer words, takes effect on the next command, and is not inherited by secondmate homes.
 Removing it restores the default intake without rewriting existing records.
 
+## Required hold bases (config/hold-basis)
+
+The optional local, gitignored `config/hold-basis` presence flag makes `bin/fm-captain-hold.sh hold` refuse a captain hold that names no `--basis`.
+Create an empty file to enable it.
+With the file absent, a hold without a basis is accepted as before, and a basis that is given is still checked.
+`bin/fm-captain-hold.sh --help` owns the accepted bases.
+The flag takes effect on the next command, leaves existing holds alone, and is not inherited by secondmate homes.
+
 ## PR hold settlement (config/hold-pr-settle)
 
 The optional local, gitignored `config/hold-pr-settle` presence flag enables settlement of explicitly declared PR-dependent captain holds.

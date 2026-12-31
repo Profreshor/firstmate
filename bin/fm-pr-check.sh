@@ -374,6 +374,16 @@ FM_DOD_REFRESH_REMOTES=1
 # A merge-time re-record runs under the control lock bin/fm-pr-merge.sh already
 # holds (it exports FM_MERGE_HOLDS_CONTROL_LOCK), so the gate is told to skip
 # that lock while still taking the live metadata lock.
+# The gate below is skipped when the forge already proves the head, so the
+# brief's required checks are asked separately, about that delivered head.
+if [ -z "${FM_MERGE_HOLDS_CONTROL_LOCK:-}" ]; then
+  DELIVERED_HEAD=
+  ! fm_dod_forge_head_is_named_head "$MODE" || DELIVERED_HEAD=$PR_HEAD
+  if ! GATE_REASON=$(fm_dod_required_checks_met "${KIND:-ship}" "$STATE" "$ID" "$WT" "$DELIVERED_HEAD"); then
+    echo "error: $GATE_REASON" >&2
+    exit 1
+  fi
+fi
 if { [ -z "$PR_HEAD" ] || ! fm_dod_forge_head_is_named_head "$MODE"; } \
   && ! GATE_REASON=$(fm_dod_accept_ship_done "${KIND:-ship}" "$MODE" "$WT" "$PROJECT" "$DONE_LINE" "$STATE" "$ID" "$META" \
     "${FM_MERGE_HOLDS_CONTROL_LOCK:+control-locked}"); then

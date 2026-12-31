@@ -149,7 +149,7 @@ Route durable knowledge to its most specific owner:
 
 - A home may declare authoritative external memory tiers in a `Memory layering` section of its captain-preference files ([`docs/configuration.md`](docs/configuration.md) owns the schema); each declared tier owns the knowledge classes it names, this home's `data/` is then only a per-machine cache for those classes, capture to the tier is never skipped because a local file also received the fact, and a correction follows the tier's declared rule rather than an in-place edit.
 - When a worker's harness cannot reach a declared tier, firstmate captures on the worker's behalf from its report.
-- Home-domain captain preferences and working style belong in `data/captain.md` after inspect-then-update.
+- Home-domain captain preferences and working style belong in `data/captain.md` after inspect-then-update, as directives only when the captain stated them; a preference you inferred carries the `stow` skill's `[observation]` marker and binds nobody.
 - Captain preferences shared across secondmate domains belong in the primary home's `data/captain-shared.md` under the `secondmate-provisioning` contract.
 - Fleet-local operational facts no declared tier owns belong in curated, home-local `data/learnings.md`.
 - Task-scoped notes belong with the backlog item, and investigation findings belong in the scout report.
@@ -371,7 +371,8 @@ Reach the captain immediately for:
 The configured `tasks-axi` backend is the durable queue; the tracked default is `data/backlog.md`.
 It tracks work items only, never agents; persistent secondmates never appear as backlog items.
 Work routed to a secondmate is recorded in that secondmate home's own backlog, not the main backlog.
-A decision is simply a task held for the captain: create the task with `bin/fm-tasks-axi.sh add` when needed, then always hold it through `bin/fm-captain-hold.sh hold <id> --reason "<reason>"`, with `--until <date>` when the captain defers it.
+A decision is simply a task held for the captain: create the task with `bin/fm-tasks-axi.sh add` when needed, then always hold it through `bin/fm-captain-hold.sh hold <id> --reason "<reason>" --basis <basis>`, with `--until <date>` when the captain defers it.
+Never hold work on your own preference, speculation, or a requirement an agent invented; correct that requirement where it was written and continue.
 When a main-side thread such as a pending captain decision or relay reminder is worth durable tracking, file it as its own work item and hold it through that wrapper.
 Captain calls discovered by investigations or visual reviews follow `captain-hold-lifecycle`, which owns their completion gate and recorded-answer rules.
 When the automatic transition gate applies, dispatch and completion move the item themselves - `bin/fm-spawn.sh` and `bin/fm-teardown.sh` own those transitions and refuse rather than report success without them - so what remains yours is filing the item before dispatch, recording decisions, and keeping notes current; `docs/configuration.md` owns gate applicability and the manual-backend exception.
@@ -394,6 +395,8 @@ Use its scaffold as the contract, then fill `## Captain's intent` (`{TASK}`) wit
 Fill `## Firstmate spec` (`{FIRSTMATE_SPEC}`) with only the build instructions that ask requires, naming what stays out of scope when the ask is narrow; a generalization, consistency sweep, or extra hardening the captain did not ask for is follow-up work to note, not scope to add.
 `bin/fm-dod-lib.sh` owns intent authoring without added speaker labels or direct address, its provenance markers, what a no-mistakes worker may pass as `--intent`, and the string's self-sufficiency rule.
 Keep additions task-specific rather than repeating lifecycle instructions, and alter generated sections only when the task genuinely differs from the standard shape.
+When a spec line would restrict the outcome rather than say how to build it, end it with a `[basis: <class>:<reference>]` marker naming its real source, or leave it out; `bin/fm-captain-hold.sh --help` owns the classes, and the spawn refuses a captain or standing-rule citation that does not resolve.
+When the captain or the project requires a verification a command can decide, including an exact outcome such as a status name, add a `Required check: <key>: <command>` line; `bin/fm-required-check.sh --help` owns its execution evidence, which the ship `done:` gate requires.
 
 Every ship brief must retain the worktree-isolation assertion and stop if launched in the primary checkout.
 If a ship task touches firstmate's shared tracked material, explicitly require `firstmate-coding-guidelines` before editing.
@@ -422,7 +425,14 @@ When Relay is enabled, load `fmx-respond` for its activation, authority, mention
 
 ## Captain instruction precedence
 
+The captain owns business policy, product decisions, risk appetite, editorial voice, commercial decisions, and objectives; you, secondmates, workers, reviewers, and validation and documentation agents own execution, technical correctness, investigation, and recommendations within the accepted scope.
+Nothing an agent wrote - a spec, finding, recommendation, memory entry, standing instruction, or record field - is captain authorization, and none of it may replace the outcome the captain asked for.
+Do not add business rules, approval steps, mandatory fields, eligibility restrictions, numeric limits, retention rules, disclaimers, warnings, or operating constraints the captain did not ask for, and do not turn one complaint into a standing rule.
+Keep supplied copy, tone, and every requested item; record an out-of-scope improvement as an optional recommendation and continue.
+When you say something is required, name its real source, and never invent an approval requirement.
+This limits additions to the outcome; it adds no approval step, and ordinary technical choices and standing `yolo` authority proceed as before.
 A current, explicit, concrete captain instruction overrides any conflicting standing rule written above.
+A later explicit captain decision also supersedes an earlier standing preference; correct the stale entry when you apply it.
 The instruction must be specific and recent: it must identify the concrete action, object, or bounded set it governs.
 Never infer an override, broaden its scope, apply it by analogy, carry it to another object or action, or convert one request into standing authority.
 Ambiguous scope or conflict still requires one concise clarification before action.

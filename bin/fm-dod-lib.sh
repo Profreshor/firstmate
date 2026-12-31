@@ -177,6 +177,24 @@ When this task works on Firstmate itself, the repository root `AGENTS.md` (also 
 Project instructions still govern the work wherever they do not conflict with this worker identity, including `CONTRIBUTING.md` and `firstmate-coding-guidelines` for Firstmate changes.
 EOF
   printf "If the \`firstmate-coding-guidelines\` skill name does not resolve in this session, read \`%s/.agents/skills/firstmate-coding-guidelines/SKILL.md\` instead.\n" "$root"
+  cat <<'EOF'
+
+## Authority and scope
+The captain owns business policy, product outcomes, risk appetite, editorial voice, commercial decisions, and objectives; you own how the accepted work is built and verified.
+Only `## Captain's intent`, later captain words relayed to you, recorded captain decisions, standing rules the captain gave, the project's own requirements, and real outside limits bind the outcome.
+`## Firstmate spec` is firstmate's build instruction: it serves the intent and never widens it, and a later explicit captain decision beats it and every earlier preference.
+Your own choices, findings, and recommendations, and those of any reviewer, validation, or documentation agent, are never captain authorization, whatever file or field they are written in.
+Make ordinary technical choices yourself and keep going; this section adds no approval to ask for.
+Deliver the requested outcome with the supplied words, tone, and items intact: do not substitute a different outcome, and do not drop an item over a speculative concern.
+Do not add a business rule, approval step, mandatory field, eligibility restriction, numeric limit, retention rule, disclaimer, warning, or operating constraint nobody with authority asked for; when your change or a pipeline step introduces one, have it removed and finish the work.
+One complaint or one incident is not a standing rule.
+Report a worthwhile improvement outside the request as an optional recommendation and continue.
+Never stop on a requirement you or another agent invented: correct it where it was written and continue.
+When something does stop you, name its real source in the status line.
+None of this loosens a security, destructive-action, credential, merge, or ask-user rule in this brief.
+EOF
+  printf "A \`[basis: ...]\` marker on a spec line names what makes that line binding (\`%s/bin/fm-captain-hold.sh --help\` owns the classes); an unmarked line is firstmate's own build choice.\n" "$root"
+  printf "A line starting \`Required check: <key>:\` names a command whose execution is part of done: once the commit you deliver is checked out here, including any pipeline fix (\`no-mistakes axi sync\` brings those in), run \`%s/bin/fm-required-check.sh run %s <key>\`, because the done report is refused without a passing run at the delivered commit; never report a check you did not run.\n" "$root" "$task_id"
 }
 
 # Return 0 when <mode> is one of the two publishing modes, whose Definition of
@@ -1182,8 +1200,89 @@ fm_dod_named_head_reachable_outside_worktree() {  # <worktree> <project> <mode> 
 # output. <state> <id> <meta> supply pr=,
 # pr_head=, and the merge-notified marker; <meta> may be a captured copy
 # (bin/fm-fleet-snapshot.sh), so the marker is read from <state>.
+# Print each `Required check: <key>: <command>` line of a brief as
+# <key><TAB><command>. Fenced examples do not count, and a promoted brief keeps
+# only the lines under its ship spec, because its scout-time spec is context.
+# 1, with the reason on stderr, for a malformed line or a repeated key.
+fm_dod_required_checks() {  # <brief>
+  awk '
+    /^[[:space:]]*(```|~~~)/ { fenced = !fenced; next }
+    fenced { next }
+    /^# Current ship Firstmate spec$/ { count = 0; bad = ""; split("", seen); next }
+    /^Required check:/ {
+      line = $0
+      if (!match(line, /^Required check: [A-Za-z0-9._-]+: /)) { bad = line; next }
+      key = substr(line, 17, RLENGTH - 18)
+      command = substr(line, RLENGTH + 1)
+      if (command !~ /[^[:space:]]/ || (key in seen)) { bad = line; next }
+      seen[key] = 1
+      rows[++count] = key "\t" command
+    }
+    END {
+      if (bad != "") {
+        print "not one `Required check: <key>: <command>` line with its own key: " bad > "/dev/stderr"
+        exit 1
+      }
+      for (i = 1; i <= count; i++) print rows[i]
+    }
+  ' "$1"
+}
+
+# One required check's evidence. bin/fm-required-check.sh appends rows of
+# <key> <command-id> <passed|failed|waived> <commit> <epoch> <basis>, so the
+# newest row for this exact command decides, and rewording the command in the
+# brief makes its earlier evidence stale. Prints the reason and returns 1 when
+# the check is not satisfied at <commit>.
+fm_dod_required_check_met() {  # <evidence-file> <key> <command> <commit>
+  local command_id result='' commit=''
+  command_id=$(printf '%s' "$3" | git hash-object --stdin) || return 1
+  if [ -f "$1" ]; then
+    IFS=$'\t' read -r result commit < <(awk -F '\t' -v key="$2" -v id="$command_id" '
+      $1 == key && $2 == id { row = $3 "\t" $4 }
+      END { if (row != "") print row }
+    ' "$1") || true
+  fi
+  case "$result" in
+    waived) return 0 ;;
+    passed)
+      [ "$commit" != "$4" ] || return 0
+      printf '%s\n' "required check $2 passed at $commit, not at the delivered commit $4" ;;
+    failed) printf '%s\n' "required check $2 failed when it last ran" ;;
+    *) printf '%s\n' "required check $2 has no execution evidence" ;;
+  esac
+  return 1
+}
+
+# 0 when every required check of a ship brief ran and passed at the delivered
+# commit: <delivered> when the forge's head is known to be the delivered one,
+# else the worker copy's HEAD. A brief that names none needs nothing. This
+# decides readiness, never a merge: a merge-time re-record skips it.
+fm_dod_required_checks_met() {  # <kind> <state> <id> <worktree> [<delivered>]
+  local data brief rows key command reason
+  local commit=${5:-}
+  [ "$1" = ship ] && [ -n "$3" ] || return 0
+  data=${FM_DATA_OVERRIDE:-${FM_HOME:-$(dirname "$2")}/data}
+  brief="$data/$3/brief.md"
+  [ -f "$brief" ] && grep '^Required check:' "$brief" >/dev/null || return 0
+  if ! rows=$(fm_dod_required_checks "$brief" 2>&1); then
+    printf '%s\n' "$brief: $rows"
+    return 1
+  fi
+  [ -n "$rows" ] || return 0
+  [ -n "$commit" ] || commit=$(git -C "$4" rev-parse --verify HEAD 2>/dev/null) || {
+    printf '%s\n' "required checks cannot be verified: the worker copy has no readable HEAD"
+    return 1
+  }
+  while IFS=$'\t' read -r key command; do
+    reason=$(fm_dod_required_check_met "$data/$3/required-checks.tsv" "$key" "$command" "$commit") || {
+      printf '%s\n' "$reason; run bin/fm-required-check.sh run $3 $key with that commit checked out in the worker copy"
+      return 1
+    }
+  done <<<"$rows"
+}
+
 fm_dod_accept_ship_done() {  # <kind> <mode> <worktree> <project> <line> [<state> <id> <meta> [control-locked|meta-locked] [<pinned-meta-copy>]]
-  local kind=$1 mode=$2 wt=$3 project=$4 line=$5 state=${6:-} id=${7:-} meta=${8:-} url sha gerrit captured=''
+  local kind=$1 mode=$2 wt=$3 project=$4 line=$5 state=${6:-} id=${7:-} meta=${8:-} url sha gerrit captured='' delivered=''
   fm_dod_should_gate_ship_done "$kind" "$mode" "$line" || return 0
   if [ "$mode" = local-only ] && [ -n "$meta" ]; then
     captured=$(cat "$meta") || return 1
@@ -1192,6 +1291,12 @@ fm_dod_accept_ship_done() {  # <kind> <mode> <worktree> <project> <line> [<state
       printf '%s\n' 'local-only task identity changed before readiness could be recorded'
       return 1
     fi
+  fi
+  if [ "${9:-}" != control-locked ]; then
+    if [ -n "$meta" ] && fm_dod_forge_head_is_named_head "$mode"; then
+      delivered=$(fm_dod_meta_value "$meta" pr_head)
+    fi
+    fm_dod_required_checks_met "$kind" "$state" "$id" "$wt" "$delivered" || return 1
   fi
   if [ -n "$meta" ] && [ "$(fm_dod_meta_value "$meta" forge)" = external ]; then
     fm_dod_accept_external_review_done "$wt" "$project" "$line" "$meta"

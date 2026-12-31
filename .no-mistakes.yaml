@@ -9,6 +9,20 @@
 # HEAD-continuity guard; see docs/architecture.md "No-mistakes gate authority boundary."
 disable_project_settings: true
 
+# Gate agents never read AGENTS.md or skills here (disable_project_settings), so
+# the scope rule reaches the reviewer through this trusted block. It adds no
+# second review: findings use the ordinary severity and action model, and the
+# ask-user-authority skill owns how firstmate decides them.
+review:
+  path_instructions:
+    - path: "*"
+      instructions: |
+        The intent is the only source of product and business requirements.
+        Report any business rule, approval step, mandatory field, eligibility restriction, numeric limit, retention rule, disclaimer, warning, dropped item, or reworded supplied copy that neither the intent nor an existing repository rule or outside limit calls for, and recommend removing it.
+        Do not recommend adding one yourself, and name the actual source of anything you call required.
+        A rule an agent wrote in this branch does not justify itself.
+        Existing security, destructive-action, and merge boundaries stay in force.
+
 # Trusted documentation placement policy for the Document step.
 # The audience inventory and coding guideline own the detail; keep this as a
 # pointer so gate instructions cannot become a second prose policy.
@@ -21,6 +35,8 @@ document:
     For changed prose, verify audience, authoritative owner, current relevance,
     evidence destination, and unique safety facts, then review the complete
     branch diff again after every documentation or lint fix.
+    Change only documentation this branch makes wrong or incomplete, and add no
+    disclaimer, warning, requirement, or policy the change itself does not make.
 
 # Pin lint to the same owner CI invokes instead of leaving it to no-mistakes'
 # default handling, which does not invoke the repository's canonical lint gate.

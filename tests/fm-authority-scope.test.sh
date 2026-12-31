@@ -304,6 +304,8 @@ Document the form as `[basis: captain:not a claim]`.'
   assert_not_contains "$OUT" "cites an authority" "a technical choice was treated as a claim of authority"
   assert_not_contains "$OUT" "Required check" "a brief with no required check was gated"
   assert_equals "$before" "$(cat "$HOME_DIR/data/backlog.md")" "routine work created a captain decision"
+  assert_grep "are never captain authorization" "$HOME_DIR/data/routine/launch-brief.md" \
+    "the launched worker was not told what counts as authority"
 
   accepted "ordinary hold with no basis" run_captain "$HOME_DIR" hold plain-call \
     --title "Pick a colour" --reason "Blue or green?" --repo sample

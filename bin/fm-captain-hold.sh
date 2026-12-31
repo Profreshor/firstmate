@@ -65,7 +65,8 @@
 # A basis is `<class>:<reference>`, and this list is its single owner:
 #   captain:<reference>     the captain's own instruction or decision. A
 #                           reference that is one task id must name a task whose
-#                           newest record holds the captain's decision; anything
+#                           newest record holds the captain's decision, which
+#                           stays citable if the task is held again; anything
 #                           longer must quote the brief's `## Captain's intent`.
 #   standing:<exact words>  a standing rule the captain gave: the words must
 #                           appear on one line of data/captain.md or

@@ -369,7 +369,7 @@ test_registration_cannot_consume_before_any_origin_binding() {
 ## Done
 EOF
   fm_write_meta "$home/state/$origin.meta" "project=$home/projects/sample" "kind=scout"
-  run_decisions "$home" hold "$origin" "$key" \
+  run_decisions "$home" hold "$origin" "$key" --basis owned:product \
     --title "Choose the order proof" --reason "captain choice pending" --repo sample >/dev/null \
     || fail "could not create the order-proof captain hold"
 

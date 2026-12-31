@@ -10,9 +10,12 @@
 # Subcommands:
 #   read                 List unseen INBOX mail as a compact digest (From /
 #                        Date / Subject / first line).
-#   send <to> <subject> <body | ->
+#   send [--approved <task-id>] <to> <subject> <body | ->
 #                        Send one message. A "-" body reads plain text from
-#                        stdin.
+#                        stdin. With --approved, nothing is sent unless the
+#                        body is exactly what the captain approved on that task
+#                        (bin/fm-captain-hold.sh `approved`); the recipient and
+#                        subject are not compared.
 #   poll                 Surface UNSEEN mail this home has not yet woken as a
 #                        `check` wake so firstmate answers it concisely. IMAP
 #                        \Seen mail never wakes a poll, no message is ever
@@ -181,7 +184,7 @@ run_py() {
 usage() {
   cat <<'EOF'
 fm-mail.sh read
-fm-mail.sh send <to> <subject> <body | ->
+fm-mail.sh send [--approved <task-id>] <to> <subject> <body | ->
 fm-mail.sh poll
 fm-mail.sh status
 EOF
@@ -621,6 +624,12 @@ case "${1:-}" in
     run_py read
     ;;
   send)
+    approval=''
+    if [ "${2:-}" = --approved ]; then
+      approval="${3:-}"
+      [ -n "$approval" ] || { usage; exit 1; }
+      shift 2
+    fi
     to="${2:-}"
     subj="${3:-}"
     body="${4:--}"
@@ -630,6 +639,17 @@ case "${1:-}" in
     fi
     if [ "$body" = "-" ]; then
       body="$(cat)"
+    fi
+    if [ -n "$approval" ]; then
+      outgoing=$(umask 077; mktemp "${TMPDIR:-/tmp}/fm-mail-approved.XXXXXX")
+      printf '%s' "$body" > "$outgoing"
+      approved=0
+      FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-captain-hold.sh" approved "$approval" --content-file "$outgoing" || approved=$?
+      rm -f -- "$outgoing"
+      if [ "$approved" -ne 0 ]; then
+        echo "fm-mail: not sent: the body is not what the captain approved on $approval" >&2
+        exit 1
+      fi
     fi
     printf '%s' "$body" | run_py send "$to" "$subj" "-"
     ;;

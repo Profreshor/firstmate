@@ -808,6 +808,8 @@ write_away_record() {
     "$ROOT/bin/fm-afk-contract.sh" enter "$@" >/dev/null
 }
 
+[ "${BASH_SOURCE[0]}" = "$0" ] || return 0
+
 test_verified_merge_records_pr_and_head() {
   local case_dir rc
   case_dir=$(make_case records-before-merge)
@@ -3062,7 +3064,7 @@ test_expected_head_keeps_existing_refusals() {
     > "$case_dir/hold-add.out" 2> "$case_dir/hold-add.err" \
     || fail "expected-head-hold: could not add the task: $(cat "$case_dir/hold-add.err")"
   FM_HOME="$case_dir/home" FM_STATE_OVERRIDE="$case_dir/state" \
-    "$ROOT/bin/fm-captain-hold.sh" hold task-x1 --reason "captain merge approval pending" \
+    "$ROOT/bin/fm-captain-hold.sh" hold task-x1 --basis owned:merge --reason "captain merge approval pending" \
     > "$case_dir/hold.out" 2> "$case_dir/hold.err" \
     || fail "expected-head-hold: could not hold the task: $(cat "$case_dir/hold.err")"
   set +e

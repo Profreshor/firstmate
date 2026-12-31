@@ -638,6 +638,14 @@ test_pass_through_successor_survives_the_hook_process_group_teardown() {
 }
 
 
+# The watcher can take its lock before the sweep owner publishes its arm for takeover.
+sweep_ready_for_takeover() {
+  local watcher arm
+  watcher=$(cat "$1/state/.watch.lock/pid" 2>/dev/null) || return 1
+  arm=$(cut -f1 "$1/state/.supervision-host-left" 2>/dev/null) || return 1
+  [ -n "$arm" ] && [ "$(parent_of "$watcher")" = "$arm" ]
+}
+
 # A long main turn after a main-only pass-through: a registered check prints
 # on every sweep at a 2-second check interval. Without
 # config/supervision-midturn-sweep the one-shot successor closes on the first
@@ -713,8 +721,8 @@ assert_midturn_sweep() {  # <on|off|host-off> <pass-through|at-turn>
     pass "host+hook: opting the home out of the host mid-turn stops the mid-turn sweep owner"
     return
   fi
-  wait_until 150 watcher_live "$home" || fail "$label: the sweep left supervision down"
   rm -f "$home/state/probe.check.sh"
+  wait_until 150 sweep_ready_for_takeover "$home" || fail "$label: the sweep did not record the live watcher's arm"
   turn_end "$home"
   wait_until 250 host_owns_the_only_cycle "$home" \
     || fail "$label: the next park did not take over exactly one cycle:"$'\n'"$(home_arms "$home")"$'\n'"$(cat "$home/state/.supervision-host.log")"

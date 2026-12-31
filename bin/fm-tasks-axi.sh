@@ -4,9 +4,11 @@
 # Usage: fm-tasks-axi.sh [<tasks-axi command> [args...]]
 #        fm-tasks-axi.sh --help
 #
-# Every routine firstmate backlog read or mutation goes through this command
-# rather than a bare `tasks-axi`; `fm-tasks-axi.sh <command> --help` prints
-# tasks-axi's own help. Arguments reach tasks-axi as given, apart from one
+# Use this wrapper for routine backlog reads and mutations.
+# Route captain holds through fm-captain-hold.sh so the basis is checked
+# before the backlog changes. This wrapper refuses hold --kind captain.
+# For other operations, `fm-tasks-axi.sh <command> --help` prints tasks-axi's
+# own help. Arguments reach tasks-axi as given, apart from one
 # rewrite that keeps file arguments meaning what the caller meant: a relative
 # value of `--to` or any `--*-file` flag (`--body-file`, `--relation-file`, ...)
 # is made absolute against the caller's working directory, because tasks-axi
@@ -96,7 +98,13 @@ absolute_from_caller() {  # <path-value>
 
 ARGS=()
 path_value_next=0
+previous=
 for arg in "$@"; do
+  case "${1:-}:$previous:$arg" in
+    hold:--kind:captain|hold:*:--kind=captain)
+      fail "use bin/fm-captain-hold.sh hold <id> --reason <reason> --basis <class>:<reference> for captain holds" ;;
+  esac
+  previous=$arg
   if [ "$path_value_next" = 1 ]; then
     ARGS+=("$(absolute_from_caller "$arg")")
     path_value_next=0

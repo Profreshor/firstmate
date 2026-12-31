@@ -21,6 +21,9 @@ Prefer holding the work item the question gates over minting a new row; create a
 The originating investigation or review is never its own inventory entry, so hold a separate task for the call and pass `--origin <origin-id>` so `complete` can check it.
 Put the question and its options in the hold reason, and keep one held task per genuine gate: a multi-question review is one held task pointing at its report, not a row per question. Represent that task with exactly one board card that consolidates its questions and options; never fan one task id into duplicate same-key cards.
 Register or re-hold through `bin/fm-captain-hold.sh hold`, which is idempotent per task id.
+Pass `--basis` naming why the work must wait: `owned:<subject>` for a call only the captain can make, or the captain instruction, standing rule, project rule, outside limit, or technical constraint that requires the wait.
+Preferences, speculation, and requirements an agent wrote are not a basis, and the command refuses them when they are named as one; correct such a requirement where it was written, note any suggestion as optional, and continue the work.
+Naming a basis is not a new approval step: work that needed no captain call before still needs none.
 After inventorying the whole report and review surface, firstmate runs `bin/fm-captain-hold.sh complete` with every captain-held task id, or with `--none` when nothing waits on the captain.
 A scout may attest its own empty inventory only through the narrow command exception in its generated brief's Definition of done.
 For a non-empty inventory or a refused command, the scout reports to firstmate rather than writing metadata or backlog records.
@@ -42,7 +45,10 @@ When recording a captain answer, preserve what he actually said: `bin/fm-captain
 A merge approval uses that existing release path because approval permits the merge to proceed; cleanup closes the work only after it lands and records what shipped.
 Closing a held row at merge approval instead records completion before landing, so the backlog claims completion before the work actually ships.
 When the answer changes what a task must build, follow `AGENTS.md` section 7's mid-task ask rule to preserve the captain's words in the brief and steer the worker.
-When the captain says "later", that is an answer too: re-hold with `bin/fm-captain-hold.sh hold <id> --reason "<reason>" --until <date>` so the item leaves the live Captain's Call and resurfaces on its date, instead of leaving a live-looking card or fabricating a closure.
+When the captain approved exact external content, such as an email body, add `--approves <content-file>` to that `answer`, and before distribution check the outgoing text with `bin/fm-captain-hold.sh approved <id> --content-file <path>`, or send mail with `bin/fm-mail.sh send --approved <id>`.
+If keyed intake already recorded the approval, replay `answer` with the same close mode, the complete recorded decision text including its source, task and answer lines in `--decision-file`, and `--approves <content-file>`.
+This applies only where the captain already gave an exact approval; it never makes other content need one.
+When the captain says "later", that is an answer too: re-hold with `bin/fm-captain-hold.sh hold <id> --basis <basis> --reason "<reason>" --until <date>` so the item leaves the live Captain's Call and resurfaces on its date, instead of leaving a live-looking card or fabricating a closure.
 "A keyed answer resolves its matching captain-held task" is one capability with one owner, `bin/fm-captain-hold.sh answers`, and every channel that carries a captain answer feeds it the same task id and answer; a channel never maps keys to tasks, records a decision, or resolves anything itself.
 Chat already feeds it through `bin/fm-send.sh --resolve-key`, and a captured-answer source feeds it once bound with `bin/fm-captain-hold.sh bind <source-id>`; bind before arming the source, and key each structured question by the held task's id.
 An unbound source and a key that names no captain-held task both simply feed nothing: the answer is still captured and firstmate is still woken, and closing falls back to the direct command above.
@@ -76,7 +82,7 @@ The absence of a routed work item is not a divergence and the guard never requir
    Example for task `sample-start-state`, whose question shows the options `A: Off until checks pass.` and `B: On now.`, when the captain picks A:
 
    ```sh
-   bin/fm-captain-hold.sh hold sample-start-state --title "Choose the start state" \
+   bin/fm-captain-hold.sh hold sample-start-state --basis owned:product --title "Choose the start state" \
      --reason "Should the feature start enabled? A: Off until checks pass. B: On now."
    printf 'sample-start-state\tA\tOff until checks pass.\n' \
      | bin/fm-captain-hold.sh answers --source "captain interview"

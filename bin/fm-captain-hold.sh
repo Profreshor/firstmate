@@ -20,9 +20,11 @@
 # and secondmate-home ownership aligned with the work that discovered the call.
 #
 # Usage:
-#   fm-captain-hold.sh hold <task-id> --reason <reason> \
+#   fm-captain-hold.sh hold <task-id> --reason <reason> --basis <basis> \
 #     [--title <title>] [--repo <repo>] [--origin <origin-id>] [--until YYYY-MM-DD]
-#   fm-captain-hold.sh answer <task-id> --decision-file <path> [--release]
+#   fm-captain-hold.sh answer <task-id> --decision-file <path> [--release] [--approves <content-file>]
+#   fm-captain-hold.sh approved <task-id> --content-file <path>
+#   fm-captain-hold.sh basis (<class>:<reference> | --brief <brief-file>)
 #   fm-captain-hold.sh pr-policy <task-id> <PR-url> <merged|closed|terminal> <close|release>
 #   fm-captain-hold.sh settle-pr <task-id> <PR-url>
 #   fm-captain-hold.sh answers [<legacy-origin> | --any-origin] --source <provenance>   (keyed answers on stdin)
@@ -58,6 +60,48 @@
 # `--until` records the captain's own deferral date through `tasks-axi hold
 # --until`, so a "revisit later" answer is stored as a date instead of a live
 # card.
+#
+# BASIS: WHERE A REQUIREMENT OR A HOLD GETS ITS FORCE.
+# A basis is `<class>:<reference>`, and this list is its single owner:
+#   captain:<reference>     a task id whose newest resolution records a captain
+#                           decision, still citable after a re-hold. In a spec,
+#                           a reference outside the task-id alphabet may instead
+#                           quote part of the brief's `## Captain's intent`.
+#                           For holds, try a complete intent line first, even
+#                           for a single word, ignoring list prefixes and
+#                           normalizing whitespace. Use the origin's brief
+#                           only when the held task has none.
+#   standing:<exact words>  a standing rule the captain gave: the words must
+#                           match a complete entry in data/captain.md or
+#                           data/captain-shared.md without an [observation]
+#                           or [preference] tag.
+#   repository:<rule>       a rule the project itself carries.
+#   external:<source>       a limit an outside platform, law, or service sets.
+#   technical:<constraint>  something the work cannot function without.
+#   agent[:<note>]          an agent's own implementation choice.
+#   observation[:<note>]    an agent's inference, preference, or suggestion.
+# `basis` checks the class and required reference, resolving captain and
+# standing citations only. With `--brief` it checks markers in the active
+# `## Firstmate spec`, skipping fenced examples and backtick-quoted markers.
+# Exit 0 on success or 1 naming the failed check.
+# An unmarked spec passes. An unmarked line is firstmate's own build choice.
+# Every record is written by an agent, so this proves that a citation resolves,
+# never that the captain is the one who typed it.
+#
+# `hold --basis` records why the work waits on a `Captain hold basis:` body
+# line. It takes a basis above, or `owned:<subject>` for a call the captain has
+# not made yet, where <subject> is policy, product, risk, voice, commercial,
+# objective, scope, merge, destructive, security, or access. `agent` and
+# `observation` are refused before anything is written, because an agent's own
+# choice or suggestion never makes work wait.
+#
+# `answer --approves` binds the captain's answer to the exact bytes of one file
+# (trailing newlines ignored): the record gains an `Approved content:` digest
+# and the file is kept at data/<task>/approved-content. `approved` compares
+# outgoing content with the newest decision. A captain hold or a leading
+# hold stamp invalidates prior approval, even if the stamp survives closure.
+# A mismatch exits 1 and shows a diff if the saved copy matches the digest.
+# Nothing is checked unless a caller asks.
 #
 # `answer` records the captain's exact words and resolves the call in the same
 # act. It requires a non-empty captain decision file of at most 8192 bytes.
@@ -283,6 +327,9 @@ CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 # shellcheck source=bin/fm-backlog-transition-lib.sh
 # shellcheck disable=SC1091
 . "$SCRIPT_DIR/fm-backlog-transition-lib.sh"
+# shellcheck source=bin/fm-brief-heading-lib.sh
+# shellcheck disable=SC1091
+. "$SCRIPT_DIR/fm-brief-heading-lib.sh"
 # shellcheck source=bin/fm-wake-lib.sh
 # shellcheck disable=SC1091
 . "$SCRIPT_DIR/fm-wake-lib.sh"
@@ -369,14 +416,24 @@ release_task_control_lock() {
   CAPTAIN_CONTROL_LOCK=
 }
 
-sha256_text() {  # <text>
+sha256_stdin() {
   if command -v shasum >/dev/null 2>&1; then
-    printf '%s' "$1" | shasum -a 256 | awk '{print $1}'
+    shasum -a 256 | awk '{print $1}'
   elif command -v sha256sum >/dev/null 2>&1; then
-    printf '%s' "$1" | sha256sum | awk '{print $1}'
+    sha256sum | awk '{print $1}'
   else
     fail "shasum or sha256sum is required"
   fi
+}
+
+sha256_text() {  # <text>
+  printf '%s' "$1" | sha256_stdin
+}
+
+# The digest of a file's exact bytes without its trailing newlines, which a
+# shell capture or a mail body drops on the way out.
+content_digest() {  # <path>
+  perl -0777 -pe 's/\n+\z//' -- "$1" | sha256_stdin
 }
 
 # The legacy derived identity older installs minted for a captain call.
@@ -421,6 +478,17 @@ load_decision() {  # <path>; sets DECISION_TEXT and DECISION_DIGEST
   fi
   DECISION_TEXT=$decision
   DECISION_DIGEST=$(sha256_text "$decision")
+}
+
+# Fold the approved content into the decision digest, so the same words over
+# different content are a different decision to every replay check below.
+APPROVED_DIGEST=
+APPROVED_FILE=
+load_approved_content() {  # <path>
+  [ -f "$1" ] && [ -s "$1" ] || fail "approved content file is missing or empty: $1"
+  APPROVED_FILE=$1
+  APPROVED_DIGEST=$(content_digest "$1")
+  DECISION_DIGEST=$(sha256_text "$DECISION_TEXT"$'\n'"Approved content: $APPROVED_DIGEST")
 }
 
 # Mutations address the configured data directory's backlog from its root, the
@@ -601,8 +669,10 @@ resolution_block() {  # <mode>
   case "$1" in
     reconciled|forge-closed|forge-released) label='Reconciliation evidence:' ;;
   esac
-  printf 'Resolution recorded by fm-captain-hold.\nDecision digest: %s\nResolution mode: %s\n\n%s\n%s\n' \
-    "$DECISION_DIGEST" "$1" "$label" "$DECISION_TEXT"
+  printf 'Resolution recorded by fm-captain-hold.\nDecision digest: %s\nResolution mode: %s\n' \
+    "$DECISION_DIGEST" "$1"
+  [ -z "$APPROVED_DIGEST" ] || printf 'Approved content: %s\n' "$APPROVED_DIGEST"
+  printf '\n%s\n%s\n' "$label" "$DECISION_TEXT"
   [ -f "$CONFIG/hold-answer-words" ] || return 0
   case "$1" in
     reconciled|forge-closed|forge-released) return 0 ;;
@@ -618,6 +688,13 @@ resolution_block() {  # <mode>
   esac
   selected=${selected%%$'\n'*}
   is_blank "$selected" || printf 'Selected answer: %s\n' "$selected"
+}
+
+require_complete_hold() {
+  local id=$1 body=$2
+  if [ -n "$(body_hold_set_timestamp "$(decode_shown_value "$body")")" ]; then
+    fail "captain-held task $id carries a recorded answer from an earlier call, but its newer hold never completed; re-run the hold or answer it again"
+  fi
 }
 
 # Durable state of one captain call: an active captain hold (annotations
@@ -644,10 +721,7 @@ verify_hold_durable() {  # <task-id>
     return 0
   fi
   if body_has_resolution_record "$body"; then
-    if [ "$state" != "done" ] \
-      && [ -n "$(body_hold_set_timestamp "$(decode_shown_value "$body")")" ]; then
-      fail "captain-held task $id carries a recorded answer from an earlier call, but its newer hold never completed; re-run the hold or answer it again"
-    fi
+    [ "$state" = "done" ] || require_complete_hold "$id" "$body"
     return 0
   fi
   fail "captain-held task $id is neither held for the captain nor closed with a recorded captain answer"
@@ -889,22 +963,24 @@ body_hold_set_timestamp() {  # <decoded-task-body>
     | head -1
 }
 
-write_hold_set_stamp() {  # <task-id> <shown-body> <timestamp> <preserve-existing-0-or-1>
-  local id=$1 body=$2 hold_set=$3 preserve=$4 existing new_body tmp
+write_hold_set_stamp() {  # <task-id> <shown-body> <timestamp> <preserve-existing-0-or-1> <basis>
+  local id=$1 body=$2 hold_set=$3 preserve=$4 basis=$5 existing new_body tmp
   body=$(decode_shown_value "$body") \
     || fail "could not decode the existing body for $id"
   existing=$(body_hold_set_timestamp "$body")
   if [ "$preserve" = 1 ] && [ -n "$existing" ]; then
-    return 0
+    hold_set=$existing
   fi
   if [ -n "$existing" ]; then
-    body=${body#"Captain hold set: $existing"}
-    case "$body" in
-      $'\n\n'*) body=${body#$'\n\n'} ;;
-      $'\n'*) body=${body#$'\n'} ;;
-    esac
+    body=$(printf '%s\n' "$body" | awk '
+      NR == 1 { next }
+      !payload && /^Captain hold basis: / { next }
+      !payload && /^Captain hold origin: / { print; next }
+      !payload && !NF { next }
+      { payload = 1; print }
+    ')
   fi
-  new_body=$(printf 'Captain hold set: %s' "$hold_set")
+  new_body=$(printf 'Captain hold set: %s\nCaptain hold basis: %s' "$hold_set" "$basis")
   if [ -n "$body" ]; then
     new_body=$(printf '%s\n\n%s' "$new_body" "$body")
   fi
@@ -939,7 +1015,7 @@ task_identity() {
   printf '%s' "$id"
 }
 
-write_hold_origin() {  # <task-id> <shown-body> <origin>
+write_hold_origin() {
   local id=$1 body=$2 origin=$3 stamp rest new_body tmp
   body=$(decode_shown_value "$body") \
     || fail "could not decode the existing body for $id"
@@ -1166,8 +1242,171 @@ verify_entry_durable() {  # <origin-or-empty> <entry>; prints "<id> <how> <origi
   printf '%s %s %s\n' "$id" "$how" "$origin_state"
 }
 
+# --- basis: what a requirement or a hold rests on ----------------------------
+
+basis_text() {  # <text>; one line, single-spaced, trimmed
+  printf '%s' "$1" | tr -s '[:space:]' ' ' | sed -e 's/^ //' -e 's/ $//'
+}
+
+# Set DECISION_RECORD to the newest resolution record of a live or archived
+# task; 1 when there is none or it carries evidence instead of the captain's
+# words. The label is read from the record's own layout, so decision text that
+# quotes a label cannot pass for one.
+load_captain_decision() {  # <task-id>
+  task_show "$1" || task_show_archived "$1" || return 1
+  DECISION_RECORD=$(show_field_value "$TASK_SHOW_OUTPUT" body | awk '
+    /^Resolution recorded by fm-(captain|decision)-hold\.$/ && seen++ { exit }
+    seen { print }
+  ')
+  [ "$(printf '%s\n' "$DECISION_RECORD" \
+    | grep -E -m1 '^(Captain decision|Reconciliation evidence):$')" = 'Captain decision:' ]
+}
+
+# 0 when a captain-preference file states the words as a directive, 2 when only
+# an `[observation]` line does, 1 when none does.
+standing_rule_recorded() {  # <exact-words>
+  local file result=1 status
+  for file in "$DATA/captain.md" "$DATA/captain-shared.md"; do
+    [ -f "$file" ] || continue
+    status=0
+    REF="$1" awk '
+      function finish() {
+        gsub(/[[:space:]]+/, " ", entry)
+        sub(/ +$/, "", entry)
+        if (tolower(entry) ~ /\[(observation|preference)\]/) {
+          if (index(entry, ENVIRON["REF"])) observed = 1
+        } else if (entry != "" && entry == ENVIRON["REF"]) found = 1
+        entry = ""
+      }
+      /^[-*+] +/ { finish(); sub(/^[-*+] +/, ""); entry = $0; next }
+      /^#/ { finish(); next }
+      NF && entry != "" { entry = entry " " $0 }
+      END { finish(); exit (found ? 0 : observed ? 2 : 1) }
+    ' "$file" || status=$?
+    [ "$status" -ne 0 ] || return 0
+    [ "$status" -ne 2 ] || result=2
+  done
+  return "$result"
+}
+
+check_basis() {  # <basis> <captain-intent-text>; a basis that does not hold is fatal
+  local class=${1%%:*} ref='' status=0
+  case "$1" in *:*) ref=$(basis_text "${1#*:}") ;; esac
+  case "$class" in
+    agent|observation) return 0 ;;
+    captain|standing|repository|external|technical)
+      [ -n "$ref" ] || fail "basis $class names no reference after its colon" ;;
+    *) fail "unknown basis class: ${class:-(empty)}; use captain, standing, repository, external, technical, agent, or observation" ;;
+  esac
+  case "$class" in
+    captain)
+      if [ "${3:-}" = hold ] && REF="$ref" awk '
+        { $1 = $1; sub(/^([-*+]|[0-9]+[.)]) /, "") }
+        ($0 "") == (ENVIRON["REF"] "") { found = 1 }
+        END { exit !found }
+      ' <<<"$2"; then
+        return 0
+      fi
+      case "$ref" in
+        *[!A-Za-z0-9._-]*)
+          if [ "${3:-}" = hold ]; then
+            fail "use --basis captain:<decision-id> or --basis 'captain:<complete instruction from the brief intent>'"
+          elif [[ "$(basis_text "$2")" != *"$ref"* ]]; then
+            fail "basis captain:$ref quotes words that are not in the brief's ## Captain's intent"
+          fi ;;
+        *) load_captain_decision "$ref" \
+          || fail "basis captain:$ref names no task in this home whose newest record is a captain decision" ;;
+      esac ;;
+    standing)
+      standing_rule_recorded "$ref" || status=$?
+      [ "$status" -ne 2 ] || fail "basis standing:$ref is recorded only as an [observation], which is an agent's inference and not a captain rule"
+      [ "$status" -eq 0 ] || fail "basis standing:$ref is not in data/captain.md or data/captain-shared.md" ;;
+  esac
+}
+
+check_hold_basis() {  # <task-id> <basis> <origin>
+  local intent='' brief="$DATA/$1/brief.md"
+  case "$2" in
+    agent|agent:*|observation|observation:*)
+      fail "a hold cannot rest on ${2%%:*}: an agent's own choice or suggestion never makes work wait for the captain; correct it where it was written, keep it as an optional recommendation, and continue the work" ;;
+    owned:*)
+      case "${2#owned:}" in
+        policy|product|risk|voice|commercial|objective|scope|merge|destructive|security|access) ;;
+        *) fail "unknown captain-owned subject: ${2#owned:}; use policy, product, risk, voice, commercial, objective, scope, merge, destructive, security, or access" ;;
+      esac ;;
+    *)
+      if [ ! -f "$brief" ] && [ -n "$3" ]; then brief="$DATA/$3/brief.md"; fi
+      [ ! -f "$brief" ] || intent=$(fm_brief_task_heading_body "$brief" "## Captain's intent")
+      check_basis "$2" "$intent" hold ;;
+  esac
+}
+
+command_basis() {
+  local brief intent basis spec DECISION_RECORD='' digest=''
+  case "${1:-}" in
+    --fingerprint)
+      [ "$#" -eq 3 ] || { usage >&2; exit 2; }
+      check_basis "$3" ''
+      if [ -n "$DECISION_RECORD" ]; then
+        digest=$(recorded_decision_digest "$DECISION_RECORD") || fail "missing captain decision digest"
+      fi
+      sha256_text "$2"$'\n'"$3"$'\n'"$digest"
+      ;;
+    --brief)
+      [ "$#" -eq 2 ] || { usage >&2; exit 2; }
+      brief=$2
+      [ -f "$brief" ] || fail "brief does not exist: $brief"
+      intent=$(fm_brief_task_heading_body "$brief" "## Captain's intent")
+      # A marker shown as code, in a fence or inline, is an example, not a claim.
+      spec=$(fm_brief_active_spec "$brief") || exit 1
+      while IFS= read -r basis; do
+        check_basis "$basis" "$intent"
+      done < <(awk '
+        {
+          gsub(/`\[basis: [^`]*`/, "")
+          while (match($0, /\[basis: [^]]*\]/)) {
+            print substr($0, RSTART + 8, RLENGTH - 9)
+            $0 = substr($0, RSTART + RLENGTH)
+          }
+        }
+      ' <<<"$spec")
+      ;;
+    ''|-*) usage >&2; exit 2 ;;
+    *)
+      [ "$#" -eq 1 ] || { usage >&2; exit 2; }
+      check_basis "$1" ''
+      ;;
+  esac
+}
+
+command_approved() {
+  local id=${1:-} content='' approved kept
+  [ "$#" -eq 3 ] && [ "$2" = --content-file ] || { usage >&2; exit 2; }
+  content=$3
+  validate_slug task-id "$id"
+  [ -f "$content" ] || fail "content file does not exist: $content"
+  require_tasks_axi
+  load_captain_decision "$id" || fail "task $id has no captain decision as its newest record, so it approves no content"
+  if [ "$(show_field "$TASK_SHOW_OUTPUT" state)" != "done" ] \
+    && [ "$(show_field_value "$TASK_SHOW_OUTPUT" hold_kind)" = captain ]; then
+    fail "task $id is held for the captain, so its earlier approval no longer stands"
+  fi
+  require_complete_hold "$id" "$(show_field "$TASK_SHOW_OUTPUT" body)"
+  approved=$(printf '%s\n' "$DECISION_RECORD" | sed -n -e '/^$/q' -e 's/^Approved content: //p')
+  [ -n "$approved" ] || fail "the newest captain decision on $id approved no exact content"
+  if [ "$(content_digest "$content")" = "$approved" ]; then
+    printf 'approved: %s\n' "$id"
+    return 0
+  fi
+  kept="$DATA/$id/approved-content"
+  if [ -f "$kept" ] && [ "$(content_digest "$kept")" = "$approved" ]; then
+    diff -u -- "$kept" "$content" >&2 || true
+  fi
+  fail "content differs from what the captain approved on $id; restore the approved text or record a new answer"
+}
+
 command_hold() {
-  local id=${1:-} title='' reason='' repo='' origin='' until='' show state existing_title body='' hold_kind hold_set occurrence
+  local id=${1:-} title='' reason='' repo='' origin='' until='' basis='' show state existing_title body='' hold_kind hold_set occurrence
   local existing_hold_kind='' existing_held='' preserve_hold_set=0 stored_reason original_body='' hold_status=0
   [ "$#" -ge 1 ] || { usage >&2; exit 2; }
   shift
@@ -1178,12 +1417,14 @@ command_hold() {
       --repo) shift; repo=${1:-} ;;
       --origin) shift; origin=${1:-} ;;
       --until) shift; until=${1:-} ;;
+      --basis) shift; basis=${1:-}; validate_one_line basis "$basis" ;;
       *) usage >&2; exit 2 ;;
     esac
     shift
   done
   validate_slug task-id "$id"
   [ -n "$reason" ] || fail "reason must not be empty"
+  [ -n "$basis" ] || fail "pass --basis owned:<subject> for an unresolved captain call (e.g. --basis owned:product), or --basis <class>:<reference> using captain, standing, repository, external, or technical"
   # bin/fm-hold-reason-lib.sh owns the storage constraint and reversible encoding.
   stored_reason=$(fm_hold_reason_encode "$reason") || fail "could not encode the hold reason"
   if [ -n "$origin" ]; then
@@ -1202,6 +1443,7 @@ command_hold() {
   esac
   acquire_task_control_lock "$id"
   require_tasks_axi
+  check_hold_basis "$id" "$basis" "$origin"
   if task_show "$id"; then
     show=$TASK_SHOW_OUTPUT
     state=$(show_field "$show" state)
@@ -1250,7 +1492,7 @@ command_hold() {
   fi
   task_show_or_fail "$id" "task $id disappeared before recording its hold-set stamp"
   original_body=$(show_field "$show" body)
-  write_hold_set_stamp "$id" "$(show_field "$show" body)" "$hold_set" "$preserve_hold_set"
+  write_hold_set_stamp "$id" "$(show_field "$show" body)" "$hold_set" "$preserve_hold_set" "$basis"
   task_show_or_fail "$id" "task $id disappeared while recording its hold-set stamp"
   [ -n "$(body_hold_set_timestamp "$(show_field_value "$show" body)")" ] \
     || fail "task $id did not retain its hold-set stamp"
@@ -1285,7 +1527,7 @@ command_hold() {
 # preserving the previous body below it and archiving the pristine original.
 # Successful closure removes the stamp to restore resolution-first ordering.
 write_resolution_record() {  # <task-id> <mode> <shown-body>
-  local id=$1 mode=$2 body=$3 new_body tmp hold_set
+  local id=$1 mode=$2 body=$3 new_body hold_set
   new_body=$(resolution_block "$mode")
   body=$(decode_shown_value "$body") \
     || fail "could not decode the existing body for $id"
@@ -1300,6 +1542,16 @@ write_resolution_record() {  # <task-id> <mode> <shown-body>
   fi
   if [ -n "$body" ]; then
     new_body=$(printf '%s\n\n%s' "$new_body" "$body")
+  fi
+  store_resolution_body "$id" "$new_body"
+}
+
+store_resolution_body() {
+  local id=$1 new_body=$2 tmp
+  if [ -n "$APPROVED_FILE" ]; then
+    if ! mkdir -p "$DATA/$id" || ! cp -- "$APPROVED_FILE" "$DATA/$id/approved-content"; then
+      fail "could not keep the approved content for $id"
+    fi
   fi
   tmp=$(umask 077; mktemp "${TMPDIR:-/tmp}/fm-captain-hold-body.XXXXXX") \
     || fail "cannot stage the resolution record"
@@ -1373,6 +1625,10 @@ remove_interrupted_answer_stamp() {  # <task-id>
   existing=$(body_hold_set_timestamp "$body")
   [ -n "$existing" ] || return 0
   body=${body#"Captain hold set: $existing"}
+  if [[ "$body" = $'\nCaptain hold basis: '* ]]; then
+    body=${body#$'\n'}
+    body=${body#*$'\n'}
+  fi
   case "$body" in
     $'\n\n'*) body=${body#$'\n\n'} ;;
     $'\n'*) body=${body#$'\n'} ;;
@@ -1388,13 +1644,14 @@ remove_interrupted_answer_stamp() {  # <task-id>
 }
 
 command_answer() {
-  local id=${1:-} decision_file='' release=0 show state hold_kind body outcome recorded_mode occurrence
+  local id=${1:-} decision_file='' approves='' approves_set=0 release=0 show state hold_kind body outcome recorded_mode occurrence
   [ "$#" -ge 1 ] || { usage >&2; exit 2; }
   shift
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --decision-file) shift; decision_file=${1:-} ;;
       --release) release=1 ;;
+      --approves) shift; approves=${1:-}; approves_set=1 ;;
       *) usage >&2; exit 2 ;;
     esac
     shift
@@ -1404,6 +1661,8 @@ command_answer() {
     fail "task $id stays held: $RELEASE_AWAY_REASON"
   fi
   load_decision "$decision_file"
+  local answer_digest=$DECISION_DIGEST
+  [ "$approves_set" = 0 ] || load_approved_content "$approves"
   acquire_task_control_lock "$id"
   if [ "$release" = 1 ]; then
     fm_afk_contract_lock_hold "$STATE" || fail "task $id stays held: the away-posture record is locked"
@@ -1416,6 +1675,23 @@ command_answer() {
   hold_kind=$(show_field_value "$show" hold_kind)
   body=$(show_field "$show" body)
   if [ "$release" = 1 ]; then outcome=released; else outcome=answered; fi
+  if [ "$approves_set" = 1 ] && [[ "$DECISION_TEXT" = "Captain answered this call through "* ]] \
+    && { [ "$state" = "done" ] || [ "$hold_kind" != captain ]; } \
+    && [ "$(recorded_decision_digest "$body" || true)" = "$answer_digest" ]; then
+    require_complete_hold "$id" "$body"
+    local original bound decoded
+    DECISION_DIGEST=$answer_digest
+    original=$(APPROVED_DIGEST='' resolution_block "$outcome")
+    bound=$(resolution_block "$outcome")
+    decoded=$(decode_shown_value "$body") || fail "could not decode the answer on $id"
+    case "$decoded"$'\n' in
+      "$original"$'\n'*) store_resolution_body "$id" "$bound${decoded#"$original"}" ;;
+      "$bound"$'\n'*) ;;
+      *) fail "task $id records a different answer, mode or approved content" ;;
+    esac
+    printf '%s: %s\n' "$outcome" "$id"
+    return 0
+  fi
   # The occurrence the parent line names: the record about to be written is
   # one past those already in the body, and a retry names the newest one.
   occurrence=$(( $(resolution_record_count "$body") + 1 ))
@@ -1464,8 +1740,11 @@ command_answer() {
     # its own record on top. Either way the close mode is the caller's flag,
     # checked against an interrupted close's recorded mode so a retry cannot
     # silently flip a release into a close.
-    if body_has_resolution_record "$body" \
-      && [ "$(recorded_decision_digest "$body" || true)" = "$DECISION_DIGEST" ]; then
+    local pending
+    pending=$(decode_shown_value "$body") || fail "could not decode the answer on $id"
+    pending=${pending#"Captain hold set: $(body_hold_set_timestamp "$pending")"$'\n\n'}
+    if [[ "$pending" = "Resolution recorded by fm-"* ]] && body_has_resolution_record "$pending" \
+      && [ "$(recorded_decision_digest "$pending" || true)" = "$DECISION_DIGEST" ]; then
       recorded_mode=$(recorded_resolution_mode "$body" || true)
       case "$recorded_mode" in
         released) [ "$release" = 1 ] || fail "task $id records this answer as a release; retry with --release" ;;
@@ -2476,6 +2755,8 @@ command_open() {  # <task-id> [--identity] [--distinguish-absent]
 case "${1:-}" in
   hold) shift; command_hold "$@" ;;
   answer) shift; command_answer "$@" ;;
+  approved) shift; command_approved "$@" ;;
+  basis) shift; command_basis "$@" ;;
   answers) shift; command_answers "$@" ;;
   reconcile-requests) shift; command_reconcile_requests "$@" ;;
   bind) shift; command_bind "$@" ;;

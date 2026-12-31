@@ -4648,6 +4648,16 @@ if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
     echo "error: $BRIEF ## Captain's intent has an operator-address line: $ADDRESS_LINE; write the captain's actual words without a Captain label or address before spawn, since the heading already records provenance" >&2
     exit 1
   fi
+  if grep '\[basis: ' "$BRIEF" >/dev/null \
+    && ! BASIS_REASON=$(FM_HOME=$FM_HOME FM_STATE_OVERRIDE=$STATE FM_DATA_OVERRIDE=$DATA FM_CONFIG_OVERRIDE=$CONFIG \
+      "$SCRIPT_DIR/fm-captain-hold.sh" basis --brief "$BRIEF" 2>&1); then
+    echo "error: $BRIEF ## Firstmate spec cites an authority that does not hold: ${BASIS_REASON#fm-captain-hold: }; cite the real source or drop the marker, which leaves the line firstmate's own build choice" >&2
+    exit 1
+  fi
+  if ! REQUIRED_CHECKS_REASON=$(fm_dod_required_checks "$BRIEF" 2>&1 >/dev/null); then
+    echo "error: $BRIEF: $REQUIRED_CHECKS_REASON" >&2
+    exit 1
+  fi
   if [ "$KIND" = ship ] && [ "$MODE" = no-mistakes ]; then
     if fm_brief_task_heading_present "$BRIEF" "## Captain's intent"; then
       CAPTAIN_INTENT=$(fm_brief_task_heading_body "$BRIEF" "## Captain's intent")
@@ -4683,7 +4693,7 @@ if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
   BRIEF="$DATA/$ID/launch-brief.md"
   BRIEF_TMP="$DATA/$ID/.launch-brief.md.${BASHPID:-$$}"
   {
-    fm_brief_worker_role "$STATE" "$ID" "$FM_ROOT" &&
+    fm_brief_worker_role "$STATE" "$ID" "$FM_ROOT" "$KIND" &&
       printf '\n' &&
       cat "$SOURCE_BRIEF" &&
       if [ "$KIND" = ship ] && [ "$MODE" = no-mistakes ]; then

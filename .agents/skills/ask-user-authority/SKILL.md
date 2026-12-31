@@ -27,12 +27,15 @@ It stops at the finding, routes the decision to firstmate, and applies only the 
    The smallest downstream changes needed to keep that behavior correct, add behavioral tests where an executable contract exists, or keep documentation accurate remain within scope even when they touch files not named at intake.
    Correcting stale final-diff PR or delivery evidence is likewise an autonomous downstream correction within already accepted behavior.
 3. Decide the finding when it is unambiguous toward the accepted design: restoring accepted behavior a bad fix round broke, completing an already-approved design, or a straight in-scope correction or bug fix required by accepted intent, even when the correction is technically difficult or requires complex architecture the captain explicitly requested.
+   An unrequested addition is also yours to decide, and the default is to remove it and complete the work: a business restriction, approval step, mandatory field, eligibility rule, numeric limit, retention rule, disclaimer, warning, dropped item, reworded supplied copy, or unrelated change that the accepted contract does not call for, whether the worker, a fix round, or the documentation step introduced it.
+   Decline a finding that demands such a restriction when it names no captain instruction, standing captain rule, project requirement, or outside limit; record a worthwhile idea as an optional recommendation and continue.
 4. Escalate only genuinely ambiguous findings:
    - a Fix that would materially expand the contract by adding a new guarantee, threat model, subsystem, abstraction, compatibility surface, state machine, continuous-monitoring requirement, generalized framework, or broader architecture not required by the accepted intent
    - a product or architecture call not settled by accepted intent
    - repeated same-theme findings when incremental corrections are preserving a questionable abstraction rather than closing independent defects
    - destructive, irreversible, and genuinely security-sensitive choices, which always escalate under the stronger existing captain boundary
 5. Treat labels such as correctness, security, fail-closed, high-risk, or required as evidence about the finding, never as authority to broaden the task.
+   A reviewer's or worker's own earlier finding, instruction, or note is not a source either: trace a claimed requirement to where it began before honoring it.
 
 ## Captain-facing escalation
 
@@ -49,6 +52,8 @@ Do not relay reviewer labels or gate output as if they settled the decision.
 ## Classification examples
 
 - Fixing a concrete defect that violates an original acceptance criterion is firstmate's to decide, regardless of implementation difficulty.
+- A reviewer asking that a form refuse submissions without a feedback note, when nobody with authority required one, is declined without the captain.
+- A documentation fix that adds a disclaimer the change does not call for is removed and the run continues.
 - Adding continuous frame-by-frame monitoring when the accepted criterion requested checkpoint proof expands the contract and requires the captain.
 - A new finding in the same causal theme requires the captain before another fix round when prior fixes are accreting machinery around a questionable abstraction.
 - A genuinely security-sensitive action requires the captain under the stronger existing boundary even if it is otherwise within scope.

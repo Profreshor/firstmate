@@ -103,7 +103,7 @@ run_mail() {  # <home> <args...>
 test_a_delivered_outcome_must_match_the_captains_decision() {
   make_ship closed-status 'Name the final job status Closed.' \
     'Use the exact status name. [basis: captain:final job status Closed]
-Required check: status-name: grep -qx "final=Closed" status.conf'
+Required check: status-name: grep -qx "final=Closed" status.conf | cat'
   commit_file status.conf 'final=Cancelled'
   refused "wrong status name" run_required run closed-status status-name
   refused "done with the wrong status name" done_gate closed-status
@@ -388,11 +388,17 @@ test_keyed_approval() {
   home=$(make_home keyed-approval)
   printf 'Approved body\n' > "$home/draft"
   accepted "hold draft" run_captain "$home" hold draft-call --basis owned:voice --title Draft --reason "Send it?" --repo sample
-  printf 'draft-call\tSend it.\n' | run_captain "$home" answers --source board >/dev/null || fail "board intake failed"
+  printf 'draft-call\tSend it.\t\trelease\n' | run_captain "$home" answers --source board >/dev/null || fail "board intake failed"
   words=$'Captain answered this call through board.\nTask: draft-call\nAnswer: Send it.'
-  refused "changed answer" answer_task "$home" draft-call "$words changed" --approves "$home/draft"
-  accepted "bind recorded answer" answer_task "$home" draft-call "$words" --approves "$home/draft"
+  refused "changed answer" answer_task "$home" draft-call "$words changed" --release --approves "$home/draft"
+  accepted "bind recorded answer" answer_task "$home" draft-call "$words" --release --approves "$home/draft"
   accepted "verify board approval" run_captain "$home" approved draft-call --content-file "$home/draft"
+  accepted "hold revised draft" run_captain "$home" hold draft-call --basis owned:voice --reason "Send revision?"
+  printf 'draft-call\tSend it.\t\trelease\n' | run_captain "$home" answers --source board >/dev/null || fail "second intake failed"
+  refused "old draft after identical answer" run_captain "$home" approved draft-call --content-file "$home/draft"
+  printf 'Revised body\n' > "$home/revision"
+  accepted "bind revised draft" answer_task "$home" draft-call "$words" --release --approves "$home/revision"
+  accepted "verify revision" run_captain "$home" approved draft-call --content-file "$home/revision"
   pass "a keyed approval can bind content without another answer"
 }
 
@@ -536,7 +542,7 @@ SH
 
 test_blocking_citation() {
   local instruction='Do not e.g. require approval for every email. Ask before sending this draft.'
-  make_ship email-rule "$instruction"$'\n- Check   the price.\n* Choose the date.' 'Write the draft.'
+  make_ship email-rule "$instruction"$'\n- Check   the price.\n* Choose the date.\nWait.' 'Write the draft.'
   accepted "add mail task" tasks_in "$HOME_DIR" add email-rule Draft --repo sample
   refused "direct captain hold" env FM_HOME="$HOME_DIR" "$ROOT/bin/fm-tasks-axi.sh" hold email-rule --kind=captain --reason Send
   assert_contains "$OUT" "fm-captain-hold.sh hold" "missing canonical command"
@@ -548,6 +554,7 @@ test_blocking_citation() {
   accepted "complete instruction" run_captain "$HOME_DIR" hold email-rule --title Draft --reason Send \
     --basis "captain:$instruction"
   accepted "complete list item" run_captain "$HOME_DIR" hold email-rule --reason Send --basis "captain:Check the price."
+  accepted "single word instruction" run_captain "$HOME_DIR" hold email-rule --reason Send --basis captain:Wait.
   pass "blocking quotes retain the whole instruction"
 }
 

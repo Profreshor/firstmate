@@ -85,7 +85,7 @@ case "$ACTION" in
     HEAD_BEFORE=$(clean_head) || exit 1
     record "$KEY" "$COMMAND" running "$HEAD_BEFORE" started
     STATUS=0
-    (cd "$WT" && exec bash -c "$COMMAND") < /dev/null || STATUS=$?
+    (cd "$WT" && exec bash -o pipefail -c "$COMMAND") < /dev/null || STATUS=$?
     if ! HEAD_AFTER=$(clean_head) || [ "$HEAD_AFTER" != "$HEAD_BEFORE" ]; then
       record "$KEY" "$COMMAND" failed "$HEAD_BEFORE" "exit $STATUS, worktree changed"
       fail "worktree changed while the check ran; restore or commit the changes and run it again"

@@ -1300,15 +1300,17 @@ check_basis() {  # <basis> <captain-intent-text>; a basis that does not hold is 
   esac
   case "$class" in
     captain)
+      if [ "${3:-}" = hold ] && REF="$ref" awk '
+        { $1 = $1; sub(/^([-*+]|[0-9]+[.)]) /, "") }
+        ($0 "") == (ENVIRON["REF"] "") { found = 1 }
+        END { exit !found }
+      ' <<<"$2"; then
+        return 0
+      fi
       case "$ref" in
         *[!A-Za-z0-9._-]*)
           if [ "${3:-}" = hold ]; then
-            REF="$ref" awk '
-              { $1 = $1; sub(/^([-*+]|[0-9]+[.)]) /, "") }
-              $0 == ENVIRON["REF"] { found = 1 }
-              END { exit !found }
-            ' <<<"$2" \
-              || fail "use --basis captain:<decision-id> or --basis 'captain:<complete instruction from the brief intent>'"
+            fail "use --basis captain:<decision-id> or --basis 'captain:<complete instruction from the brief intent>'"
           elif [[ "$(basis_text "$2")" != *"$ref"* ]]; then
             fail "basis captain:$ref quotes words that are not in the brief's ## Captain's intent"
           fi ;;
@@ -1733,8 +1735,11 @@ command_answer() {
     # its own record on top. Either way the close mode is the caller's flag,
     # checked against an interrupted close's recorded mode so a retry cannot
     # silently flip a release into a close.
-    if body_has_resolution_record "$body" \
-      && [ "$(recorded_decision_digest "$body" || true)" = "$DECISION_DIGEST" ]; then
+    local pending
+    pending=$(decode_shown_value "$body") || fail "could not decode the answer on $id"
+    pending=${pending#"Captain hold set: $(body_hold_set_timestamp "$pending")"$'\n\n'}
+    if [[ "$pending" = "Resolution recorded by fm-"* ]] && body_has_resolution_record "$pending" \
+      && [ "$(recorded_decision_digest "$pending" || true)" = "$DECISION_DIGEST" ]; then
       recorded_mode=$(recorded_resolution_mode "$body" || true)
       case "$recorded_mode" in
         released) [ "$release" = 1 ] || fail "task $id records this answer as a release; retry with --release" ;;

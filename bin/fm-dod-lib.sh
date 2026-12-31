@@ -1305,6 +1305,7 @@ fm_dod_required_checks_met() {  # <kind> <state> <id> <worktree> [<delivered>]
 # output. <state> <id> <meta> supply pr=,
 # pr_head=, and the merge-notified marker; <meta> may be a captured copy
 # (bin/fm-fleet-snapshot.sh), so the marker is read from <state>.
+# A recorded pr_head can lag the published PR until re-registration, and bin/fm-pr-merge.sh checks the head it merges.
 fm_dod_accept_ship_done() {  # <kind> <mode> <worktree> <project> <line> [<state> <id> <meta> [control-locked|meta-locked] [<pinned-meta-copy>]]
   local kind=$1 mode=$2 wt=$3 project=$4 line=$5 state=${6:-} id=${7:-} meta=${8:-} url sha gerrit captured='' delivered=''
   fm_dod_should_gate_ship_done "$kind" "$mode" "$line" || return 0
